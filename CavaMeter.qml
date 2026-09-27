@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Mpris
 import qs.Commons
 
 // Cava Braille Meter — native QML port of Brian Rook's waybar cava_waybar30.py
@@ -418,6 +419,37 @@ Item {
             optionsMenu.anchorWidget = root
             optionsMenu.openMenu()
         }
+    }
+
+    // Hover the meter -> now-playing panel (cover art, metadata, transport)
+    HoverHandler {
+        id: meterHover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onHoveredChanged: {
+            if (hovered && !optionsMenu.visible) {
+                nowPlaying.anchorWidget = root
+                nowPlaying.openPanel()
+            } else if (!hovered && nowPlaying.visible && !nowPlaying.pointerEntered) {
+                // pointer left the meter and never entered the panel — let
+                // the panel's own leave timer handle it if entered, or close
+                // after a short delay
+                panelFallback.restart()
+            }
+        }
+    }
+
+    Timer {
+        id: panelFallback
+        interval: 400
+        onTriggered: {
+            if (nowPlaying.visible && !nowPlaying.pointerEntered && !meterHover.hovered)
+                nowPlaying.closePanel("meter-leave")
+        }
+    }
+
+    NowPlayingPanel {
+        id: nowPlaying
+        barPosition: "bottom"
     }
 
     CavaOptionsMenu {
