@@ -21,16 +21,11 @@ PopupWindow {
     readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
 
     visible: false
-    width: 250
-    height: menuColumn.implicitHeight + 20
+    implicitWidth: 250
+    implicitHeight: menuColumn.implicitHeight + 20
     color: "transparent"
 
     function openMenu() {
-        if (anchorWidget) {
-            const g = anchorWidget.mapToScene(0, 0)
-            anchorPoint.rect.x = g.x
-            anchorPoint.rect.y = g.y
-        }
         visible = true
     }
 
@@ -43,13 +38,9 @@ PopupWindow {
     }
 
     anchor {
-        id: anchorPoint
-        window: anchorWidget ? anchorWidget.QsWindow.window : null
-        adjustment: PopupAdjustment.Slide
+        item: anchorWidget
         edges: Edges.Top | Edges.Left
         gravity: Edges.Bottom | Edges.Left
-        rect.width: 1
-        rect.height: 1
     }
 
     Rectangle {
