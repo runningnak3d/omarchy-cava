@@ -33,10 +33,14 @@ PopupWindow {
         armTimer.restart()
     }
 
-    function closeMenu() {
+    property bool pointerEntered: false
+
+    function closeMenu(reason) {
+        if (reason) console.log("METERMENU close:", reason)
         visible = false
         armTimer.stop()
         leaveTimer.stop()
+        pointerEntered = false
     }
 
     // Arm the grab only after the popup surface has mapped; arming in the
@@ -53,16 +57,16 @@ PopupWindow {
     HyprlandFocusGrab {
         active: menu.visible && armTimer.triggered
         windows: menu.anchorWindow ? [menu, menu.anchorWindow] : [menu]
-        onCleared: menu.closeMenu()
+        onCleared: menu.closeMenu("grab")
     }
 
-    // Fallback dismissal: pointer away from the popup for a beat.
+    // Fallback dismissal: only after the pointer has ENTERED the popup and
+    // then left. Never fires for a pointer that simply never came in.
     Timer {
         id: leaveTimer
         interval: 700
         repeat: false
-        running: menu.visible && !menuHover.hovered && armTimer.triggered
-        onTriggered: menu.closeMenu()
+        onTriggered: menu.closeMenu("leave")
     }
 
     anchor {
@@ -81,6 +85,14 @@ PopupWindow {
         HoverHandler {
             id: menuHover
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onHoveredChanged: {
+                if (hovered) {
+                    menu.pointerEntered = true
+                    leaveTimer.stop()
+                } else if (menu.pointerEntered && menu.visible) {
+                    leaveTimer.restart()
+                }
+            }
         }
 
         Column {
@@ -198,7 +210,7 @@ PopupWindow {
                                 const i = vals.indexOf(modelData.get())
                                 modelData.set(vals[(i + 1) % vals.length])
                             }
-                            menu.closeMenu()
+                            menu.closeMenu("action")
                         }
                     }
                 }
