@@ -97,6 +97,29 @@ PopupWindow {
 
     readonly property int activeLine: snappedLine >= 0 ? snappedLine : rawActiveLine
 
+    // Word-level sync: estimate word timings for the active line
+    readonly property var wordTimings: {
+        if (!lyricsService || !lyricsService.synced) return []
+        if (activeLine < 0) return []
+        const lines = lyricsService.currentLines
+        if (activeLine >= lines.length) return []
+        // Find the next non-empty line's time for duration calculation
+        let nextTime = lines[activeLine].time + 5  // fallback 5s
+        for (let i = activeLine + 1; i < lines.length; i++) {
+            if (lines[i].text.trim().length > 0) {
+                nextTime = lines[i].time
+                break
+            }
+        }
+        return lyricsService.estimateWordTimings(lines[activeLine], nextTime)
+    }
+
+    // Active word index within the current line (-1 = before, N = past all)
+    readonly property int activeWord: {
+        if (!lyricsService || wordTimings.length === 0) return -1
+        return lyricsService.activeWordIndex(wordTimings, trackedPosition + syncOffset)
+    }
+
     // Karaoke mode: show only the current/next lyric, not the full list
     property bool karaokeMode: false
 
@@ -424,27 +447,59 @@ PopupWindow {
                     spacing: Style.space(12)
 
                     // Vertical centering spacer
-                    Item { width: 1; height: Math.max(0, (parent.height - karaokeText.implicitHeight - karaokeHint.implicitHeight - Style.space(24)) / 2) }
+                    Item { width: 1; height: Math.max(0, (parent.height - karaokeFlow.implicitHeight - karaokeHint.implicitHeight - Style.space(24)) / 2) }
 
-                    Text {
-                        id: karaokeText
-                        text: {
-                            const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
-                            if (panel.activeLine >= 0 && panel.activeLine < lines.length) {
-                                const t = lines[panel.activeLine].text
-                                if (t.trim().length > 0) return t
-                            }
-                            if (panel.gapNextText !== "") return panel.gapNextText
-                            return lines.length > 0 ? lines[0].text : ""
-                        }
-                        color: Color.accent
-                        font.family: Style.font.family
-                        font.pixelSize: Math.round(Style.space(16))
-                        font.bold: true
-                        wrapMode: Text.WordWrap
+                    // Karaoke text: word-by-word highlighting via Flow
+                    Flow {
+                        id: karaokeFlow
+                        anchors.horizontalCenter: parent.horizontalCenter
                         width: parent.width - Style.space(32)
-                        horizontalAlignment: Text.AlignHCenter
-                        textFormat: Text.PlainText
+                        spacing: Style.space(4)
+
+                        Repeater {
+                            model: panel.wordTimings.length
+
+                            delegate: Text {
+                                text: panel.wordTimings[index] ? panel.wordTimings[index].word : ""
+                                color: index === panel.activeWord
+                                    ? Color.accent
+                                    : (index < panel.activeWord
+                                        ? Color.popups.text
+                                        : Qt.darker(Color.popups.text, 1.5))
+                                font.family: Style.font.family
+                                font.pixelSize: Math.round(Style.space(16))
+                                font.bold: index === panel.activeWord
+                                opacity: index === panel.activeWord ? 1.0 :
+                                         (index < panel.activeWord ? 0.8 : 0.5)
+
+                                Behavior on color { ColorAnimation { duration: 100 } }
+                                Behavior on opacity { NumberAnimation { duration: 100 } }
+                                Behavior on font.bold { NumberAnimation { duration: 100 } }
+                                Behavior on font.pixelSize { NumberAnimation { duration: 100 } }
+                            }
+                        }
+
+                        // Fallback for gap/next-lyric when no words are active
+                        Text {
+                            visible: panel.wordTimings.length === 0
+                            text: {
+                                const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
+                                if (panel.activeLine >= 0 && panel.activeLine < lines.length) {
+                                    const t = lines[panel.activeLine].text
+                                    if (t.trim().length > 0) return t
+                                }
+                                if (panel.gapNextText !== "") return panel.gapNextText
+                                return lines.length > 0 ? lines[0].text : ""
+                            }
+                            color: Color.accent
+                            font.family: Style.font.family
+                            font.pixelSize: Math.round(Style.space(16))
+                            font.bold: true
+                            wrapMode: Text.WordWrap
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            textFormat: Text.PlainText
+                        }
                     }
 
                     Text {
@@ -537,30 +592,50 @@ PopupWindow {
                             }
                         }
 
-                        // Normal lyric line
+                        // Normal lyric line (with word highlighting on active line)
                         Text {
                             id: lyricText
-                            visible: modelData.text.trim().length > 0
+                            visible: modelData.text.trim().length > 0 && index !== panel.activeLine
                             text: modelData.text
-                            color: index === panel.activeLine
-                                ? Color.accent
-                                : (index < panel.activeLine
-                                    ? Qt.darker(Color.popups.text, 1.8)
-                                    : Color.popups.text)
+                            color: index < panel.activeLine
+                                ? Qt.darker(Color.popups.text, 1.8)
+                                : Color.popups.text
                             font.family: Style.font.family
-                            font.pixelSize: index === panel.activeLine
-                                ? Style.font.subtitle : Style.font.body
-                            font.bold: index === panel.activeLine
-                            opacity: index === panel.activeLine ? 1.0 :
-                                     (index < panel.activeLine ? 0.4 : 0.7)
+                            font.pixelSize: Style.font.body
+                            opacity: index < panel.activeLine ? 0.4 : 0.7
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             width: parent.width - Style.space(8)
                             x: Style.space(4)
 
                             Behavior on color { ColorAnimation { duration: 200 } }
                             Behavior on opacity { NumberAnimation { duration: 200 } }
-                            Behavior on font.pixelSize { NumberAnimation { duration: 150 } }
-                            Behavior on font.bold { NumberAnimation { duration: 150 } }
+                        }
+
+                        // Active line: word-by-word highlighting
+                        Flow {
+                            visible: modelData.text.trim().length > 0 && index === panel.activeLine
+                            width: parent.width - Style.space(8)
+                            x: Style.space(4)
+                            spacing: Style.space(2)
+
+                            Repeater {
+                                model: index === panel.activeLine ? panel.wordTimings.length : 0
+
+                                delegate: Text {
+                                    text: panel.wordTimings[index] ? panel.wordTimings[index].word : ""
+                                    color: index === panel.activeWord
+                                        ? Color.accent
+                                        : Color.popups.text
+                                    font.family: Style.font.family
+                                    font.pixelSize: Style.font.subtitle
+                                    font.bold: index === panel.activeWord
+                                    opacity: index <= panel.activeWord ? 1.0 : 0.6
+
+                                    Behavior on color { ColorAnimation { duration: 80 } }
+                                    Behavior on opacity { NumberAnimation { duration: 80 } }
+                                    Behavior on font.bold { NumberAnimation { duration: 80 } }
+                                }
+                            }
                         }
 
                         MouseArea {

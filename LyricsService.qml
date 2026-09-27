@@ -209,6 +209,42 @@ QtObject {
     }
 
     // Binary search: find the index of the line active at the given time
+    // Estimate word-level timestamps within a line, proportional to word length.
+    // Returns [{word: string, time: seconds, end: seconds}] for the line.
+    function estimateWordTimings(line, nextLineTime) {
+        if (!line || !line.text || line.text.trim().length === 0) return []
+        const words = line.text.trim().split(/\s+/)
+        if (words.length === 0) return []
+
+        const duration = Math.max(0.5, nextLineTime - line.time)
+        const totalChars = words.reduce((sum, w) => sum + w.length, 0)
+        if (totalChars === 0) return []
+
+        const result = []
+        let cursor = line.time
+        for (let i = 0; i < words.length; i++) {
+            const wordDur = (words[i].length / totalChars) * duration
+            result.push({
+                word: words[i],
+                time: cursor,
+                end: cursor + wordDur
+            })
+            cursor += wordDur
+        }
+        return result
+    }
+
+    // Find the active word index within a line, given the current time.
+    // Returns -1 if before the line, or words.length if past the last word.
+    function activeWordIndex(wordTimings, seconds) {
+        if (!wordTimings || wordTimings.length === 0) return -1
+        if (seconds < wordTimings[0].time) return -1
+        for (let i = 0; i < wordTimings.length; i++) {
+            if (seconds >= wordTimings[i].time && seconds < wordTimings[i].end) return i
+        }
+        return wordTimings.length  // past all words
+    }
+
     function activeLineIndex(lines, seconds) {
         if (!lines || lines.length === 0) return -1
         let lo = 0, hi = lines.length - 1
