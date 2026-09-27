@@ -240,11 +240,17 @@ PopupWindow {
                             running: titleText.needsScroll
                             loops: Animation.Infinite
 
+                            // Snap back to the start position first, THEN
+                            // pause while the title is visible at x=0
+                            PropertyAction {
+                                target: titleText
+                                property: "x"
+                                value: 0
+                            }
                             PauseAnimation { duration: 2325 }
                             NumberAnimation {
                                 target: titleText
                                 property: "x"
-                                from: 0
                                 to: -(titleText.scrollRange + Style.space(12))
                                 duration: titleText.scrollDuration
                                 easing.type: Easing.Linear
