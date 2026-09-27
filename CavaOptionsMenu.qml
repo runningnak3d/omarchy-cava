@@ -204,7 +204,7 @@ PopupWindow {
                     height: Style.space(36)
                     radius: Style.cornerRadius
                     color: rowHover.hovered
-                        ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.10)
+                        ? Qt.rgba(Color.popups.text.r, Color.popups.text.g, Color.popups.text.b, 0.08)
                         : "transparent"
 
                     HoverHandler {
@@ -231,7 +231,7 @@ PopupWindow {
                         width: Style.space(30)
                         height: Style.space(17)
                         radius: Style.cornerRadius > 0 ? height / 2 : Math.max(2, Style.cornerRadius)
-                        color: modelData.get() ? Color.accent : Qt.darker(Color.muted, 1.2)
+                        color: modelData.get() ? Color.popups.text : Qt.darker(Color.muted, 1.2)
                         Behavior on color { ColorAnimation { duration: 100 } }
 
                         Rectangle {
@@ -256,7 +256,7 @@ PopupWindow {
 
                         Text {
                             text: "−"
-                            color: Color.accent
+                            color: Color.popups.text
                             font.family: Style.font.family
                             font.pixelSize: Style.font.subtitle
                             font.bold: true
@@ -278,7 +278,7 @@ PopupWindow {
                         }
                         Text {
                             text: "+"
-                            color: Color.accent
+                            color: Color.popups.text
                             font.family: Style.font.family
                             font.pixelSize: Style.font.subtitle
                             font.bold: true
