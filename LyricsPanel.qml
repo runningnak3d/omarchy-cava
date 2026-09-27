@@ -1,0 +1,404 @@
+import QtQuick
+import QtQuick.Controls
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Services.Mpris
+import qs.Commons
+import "CavaOutlineBorder.qml" as OB
+
+// Lyrics panel — opens from a click on the cover art in NowPlayingPanel.
+// Fetches from LRCLIB, displays time-synced lyrics with auto-scroll and
+// click-to-seek. Falls back to plain lyrics or "not found".
+// Design language follows the shell's popups: Card, Hyprland outline,
+// Style typography, popups surface colors.
+PopupWindow {
+    id: panel
+
+    property var anchorWidget: null
+    property string barPosition: "bottom"
+    property int margin: 6
+
+    // Lyrics service (shared instance from NowPlayingPanel)
+    property var lyricsService: null
+    property var activePlayer: null
+
+    // Hyprland outline (same as options menu)
+    property real outlineWidth: 2
+    property var outlineColors: ["#ee26a269", "#ee2ec27e"]
+    property real outlineAngle: 45
+
+    visible: false
+    implicitWidth: Style.space(400)
+    implicitHeight: Style.space(480)
+    color: "transparent"
+
+    property bool pointerEntered: false
+
+    // Interpolated position (shared timer with NowPlayingPanel pattern)
+    property real trackedPosition: 0
+    property real lastKnownPosition: 0
+    property real lastPositionTime: 0
+
+    readonly property int activeLine: lyricsService
+        ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition / 1e6)
+        : -1
+
+    function openPanel(player, service) {
+        activePlayer = player
+        lyricsService = service
+        leaveTimer.stop()
+        visible = true
+
+        if (player && player.positionSupported) {
+            lastKnownPosition = player.position || 0
+            trackedPosition = lastKnownPosition
+            lastPositionTime = Date.now()
+        }
+
+        if (service && player) {
+            service.fetch(player.trackArtist || "", player.trackTitle || "", player.trackAlbum || "")
+        }
+    }
+
+    function closePanel(reason) {
+        if (reason) console.log("LYRICSPANEL close:", reason)
+        visible = false
+        leaveTimer.stop()
+        pointerEntered = false
+    }
+
+    // Dismissal: pointer must have entered, then left
+    Timer {
+        id: leaveTimer
+        interval: 600
+        repeat: false
+        onTriggered: panel.closePanel("leave")
+    }
+
+    // Position tracking
+    Connections {
+        target: panel.activePlayer
+        function onPositionChanged() {
+            if (panel.activePlayer && panel.activePlayer.positionSupported) {
+                panel.lastKnownPosition = panel.activePlayer.position || 0
+                panel.lastPositionTime = Date.now()
+            }
+        }
+        function onTrackTitleChanged() {
+            if (panel.lyricsService && panel.activePlayer) {
+                panel.lyricsService.fetch(
+                    panel.activePlayer.trackArtist || "",
+                    panel.activePlayer.trackTitle || "",
+                    panel.activePlayer.trackAlbum || "")
+            }
+        }
+    }
+
+    Timer {
+        interval: 200
+        running: panel.visible && panel.activePlayer && panel.activePlayer.positionSupported
+        repeat: true
+        onTriggered: {
+            if (panel.activePlayer && panel.activePlayer.isPlaying) {
+                const elapsed = (Date.now() - panel.lastPositionTime) / 1000
+                panel.trackedPosition = panel.lastKnownPosition + elapsed * 1e6
+            } else {
+                panel.trackedPosition = panel.lastKnownPosition
+            }
+        }
+    }
+
+    // Track active line changes -> auto-scroll
+    onActiveLineChanged: {
+        if (activeLine >= 0 && lyricsService && lyricsService.synced) {
+            lyricsView.positionViewAtIndex(activeLine, ListView.Center)
+            lyricsView.currentIndex = activeLine
+        }
+    }
+
+    readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
+
+    anchor {
+        id: panelAnchor
+        window: panel.anchorWindow
+        adjustment: PopupAdjustment.Slide
+        edges: Edges.Top | Edges.Left
+        gravity: Edges.Bottom | Edges.Right
+        rect.width: 1
+        rect.height: 1
+
+        onAnchoring: {
+            if (!panel.anchorWidget || !panel.anchorWindow) return
+            const target = panel.anchorWidget
+            const w = panel.implicitWidth
+            const h = panel.implicitHeight
+            let localX = target.width / 2 - w / 2
+            let localY = target.height + panel.margin
+            if (panel.barPosition === "bottom") localY = -h - panel.margin
+            else if (panel.barPosition === "left") { localX = target.width + panel.margin; localY = target.height / 2 - h / 2 }
+            else if (panel.barPosition === "right") { localX = -w - panel.margin; localY = target.height / 2 - h / 2 }
+            const point = panel.anchorWindow.contentItem.mapFromItem(target, localX, localY)
+            if (panel.barPosition === "top" || panel.barPosition === "bottom")
+                point.x = Math.max(panel.margin, Math.min(point.x, panel.anchorWindow.width - w - panel.margin))
+            else
+                point.y = Math.max(panel.margin, Math.min(point.y, panel.anchorWindow.height - h - panel.margin))
+            panelAnchor.rect.x = Math.round(point.x)
+            panelAnchor.rect.y = Math.round(point.y)
+        }
+    }
+
+    // Hyprland outline values (live)
+    property var outlineQuery: Process {
+        command: ["bash", "-c",
+            "echo BS $(hyprctl getoption general:border_size 2>/dev/null | head -1); " +
+            "echo AB $(hyprctl getoption general:col.active_border 2>/dev/null | head -1)"]
+        running: true
+        stdout: SplitParser {
+            onRead: function(data) {
+                const line = String(data)
+                const bs = line.match(/^BS int:\s*(\d+)/)
+                if (bs) panel.outlineWidth = parseInt(bs[1], 10)
+                const grad = line.match(/^AB gradient data:\s*([0-9a-fA-F]{8}(?:\s+[0-9a-fA-F]{8})*)\s+(\d+)deg/)
+                if (grad) {
+                    panel.outlineColors = grad[1].trim().split(/\s+/).map(c => "#" + c)
+                    panel.outlineAngle = parseInt(grad[2], 10)
+                } else {
+                    const flat = line.match(/^AB rgb\(([0-9a-fA-F]{6})\)/)
+                    if (flat) { panel.outlineColors = ["#ff" + flat[1], "#ff" + flat[1]]; panel.outlineAngle = 0 }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: Style.cornerRadius
+        color: Color.popups.background
+        border.width: 0
+
+        CavaOutlineBorder {
+            anchors.fill: parent
+            z: 100
+            borderWidth: panel.outlineWidth
+            colors: panel.outlineColors
+            gradientAngle: panel.outlineAngle
+            radius: Style.cornerRadius
+        }
+
+        HoverHandler {
+            id: panelHover
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onHoveredChanged: {
+                if (hovered) { panel.pointerEntered = true; leaveTimer.stop() }
+                else if (panel.pointerEntered && panel.visible) leaveTimer.restart()
+            }
+        }
+
+        Column {
+            anchors.fill: parent
+            anchors.margins: Style.spacing.popupPadding + panel.outlineWidth
+            spacing: Style.space(10)
+
+            // Header: song title + status
+            Row {
+                width: parent.width
+                spacing: Style.space(8)
+
+                Text {
+                    text: panel.activePlayer ? (panel.activePlayer.trackTitle || "Unknown") : "Unknown"
+                    color: Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.subtitle
+                    font.bold: true
+                    elide: Text.ElideRight
+                    width: parent.width - statusText.implicitWidth - Style.space(8)
+                    textFormat: Text.PlainText
+                }
+
+                Text {
+                    id: statusText
+                    text: panel.lyricsService
+                        ? (panel.lyricsService.loading ? "…" :
+                           panel.lyricsService.notFound ? "no lyrics" :
+                           panel.lyricsService.synced ? "synced" : "plain")
+                        : ""
+                    color: Qt.darker(Color.popups.text, 1.6)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    anchors.baseline: parent.children[0].baseline
+                }
+            }
+
+            // Lyrics content
+            Item {
+                width: parent.width
+                height: parent.height - headerCol.implicitHeight - progressCol.implicitHeight - Style.space(20)
+                clip: true
+
+                // Synced lyrics: scrollable list with highlighting
+                ListView {
+                    id: lyricsView
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: true
+
+                    model: panel.lyricsService && panel.lyricsService.synced
+                        ? panel.lyricsService.currentLines : 0
+
+                    delegate: Rectangle {
+                        width: lyricsView.width
+                        height: lyricText.implicitHeight + Style.space(6)
+                        color: mouseArea.containsMouse
+                            ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.06)
+                            : "transparent"
+                        radius: Style.cornerRadius > 0 ? Style.space(4) : 0
+
+                        Text {
+                            id: lyricText
+                            text: modelData.text
+                            color: index === panel.activeLine
+                                ? Color.accent
+                                : (index < panel.activeLine
+                                    ? Qt.darker(Color.popups.text, 1.8)
+                                    : Color.popups.text)
+                            font.family: Style.font.family
+                            font.pixelSize: index === panel.activeLine
+                                ? Style.font.subtitle : Style.font.body
+                            font.bold: index === panel.activeLine
+                            opacity: index === panel.activeLine ? 1.0 :
+                                     (index < panel.activeLine ? 0.4 : 0.7)
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                            width: parent.width - Style.space(8)
+                            x: Style.space(4)
+
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                            Behavior on font.pixelSize { NumberAnimation { duration: 150 } }
+                            Behavior on font.bold { NumberAnimation { duration: 150 } }
+                        }
+
+                        MouseArea {
+                            id: mouseArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: panel.lyricsService && panel.lyricsService.synced
+                                ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (panel.activePlayer && panel.activePlayer.canSeek &&
+                                    panel.lyricsService && panel.lyricsService.synced) {
+                                    const target = modelData.time * 1e6
+                                    const current = panel.trackedPosition
+                                    const offset = target - current
+                                    if (isFinite(offset)) panel.activePlayer.seek(offset)
+                                }
+                            }
+                        }
+                    }
+
+                    // Scroll indicator
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                    }
+                }
+
+                // Plain lyrics (no timestamps): static text
+                ScrollView {
+                    anchors.fill: parent
+                    visible: panel.lyricsService && !panel.lyricsService.synced &&
+                             !panel.lyricsService.loading && !panel.lyricsService.notFound &&
+                             panel.lyricsService.plainText.length > 0
+
+                    Text {
+                        text: panel.lyricsService ? panel.lyricsService.plainText : ""
+                        color: Color.popups.text
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.body
+                        wrapMode: Text.Wrap
+                        width: lyricsView.width
+                        opacity: 0.8
+                        textFormat: Text.PlainText
+                    }
+                }
+
+                // Loading / not found
+                Column {
+                    anchors.centerIn: parent
+                    spacing: Style.space(6)
+                    visible: panel.lyricsService &&
+                        (panel.lyricsService.loading || panel.lyricsService.notFound ||
+                         (!panel.lyricsService.synced && panel.lyricsService.plainText.length === 0))
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: panel.lyricsService && panel.lyricsService.loading
+                            ? "Fetching lyrics…" :
+                           panel.lyricsService && panel.lyricsService.notFound
+                            ? "No lyrics found" : "No lyrics available"
+                        color: Qt.darker(Color.popups.text, 1.5)
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.body
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: panel.lyricsService && panel.lyricsService.notFound
+                        text: "lrclib.net"
+                        color: Qt.darker(Color.muted, 1.2)
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.caption
+                    }
+                }
+            }
+
+            // Progress bar at the bottom
+            Column {
+                id: progressCol
+                width: parent.width
+                spacing: Style.space(3)
+
+                Rectangle {
+                    width: parent.width
+                    height: Style.space(4)
+                    radius: height / 2
+                    color: Qt.darker(Color.muted, 1.3)
+
+                    Rectangle {
+                        width: Math.max(0, Math.min(parent.width,
+                            parent.width * (panel.activePlayer && panel.activePlayer.length > 0
+                                ? panel.trackedPosition / panel.activePlayer.length : 0)))
+                        height: parent.height
+                        radius: parent.radius
+                        color: Color.accent
+                    }
+                }
+
+                Row {
+                    width: parent.width
+                    Text {
+                        text: panel.lyricsService ? panel.lyricsService.formatTime(panel.trackedPosition / 1e6) : "0:00"
+                        color: Qt.darker(Color.popups.text, 1.5)
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.caption
+                    }
+                    Text {
+                        text: panel.activePlayer ? panel.lyricsService.formatTime((panel.activePlayer.length || 0) / 1e6) : "0:00"
+                        color: Qt.darker(Color.popups.text, 1.5)
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.caption
+                        anchors.right: parent.right
+                    }
+                }
+            }
+        }
+
+        // Header column reference for height calc
+        Column {
+            id: headerCol
+            visible: false
+            Text { font.pixelSize: Style.font.subtitle; text: "X" }
+            Text { font.pixelSize: Style.font.caption; text: "X" }
+        }
+    }
+}
