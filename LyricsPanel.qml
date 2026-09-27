@@ -91,19 +91,11 @@ PopupWindow {
         return ""
     }
 
-    // Final active line: raw + predictive snap during gap transitions
-    readonly property int activeLine: {
-        if (!lyricsService || !lyricsService.synced) return -1
-        // When the countdown is about to hit zero, snap to the next line
-        // so the highlight arrives on the beat, not 0.3s late
-        if (gapRemaining > 0 && gapRemaining < 0.3) {
-            const lines = lyricsService.currentLines
-            for (let i = rawActiveLine + 1; i < lines.length; i++) {
-                if (lines[i].text.trim().length > 0) return i
-            }
-        }
-        return rawActiveLine
-    }
+    // Latched predictive snap: fires once when gapRemaining < 0.3s,
+    // holds until raw position catches up. No oscillation.
+    property int snappedLine: -1
+
+    readonly property int activeLine: snappedLine >= 0 ? snappedLine : rawActiveLine
 
     // Beat indicator: which "beat" (0-3) we're on during a gap
     readonly property int beatIndex: {
@@ -156,6 +148,7 @@ PopupWindow {
             }
         }
         function onTrackTitleChanged() {
+            panel.snappedLine = -1
             if (panel.lyricsService && panel.activePlayer) {
                 const key = panel.lyricsService.trackKey(
                     panel.activePlayer.trackArtist || "",
@@ -189,6 +182,21 @@ PopupWindow {
                 panel.trackedPosition = panel.lastKnownPosition + elapsed
             } else {
                 panel.trackedPosition = panel.lastKnownPosition
+            }
+
+            // Latched snap: fire once when countdown approaches zero
+            if (panel.snappedLine < 0 && panel.gapRemaining > 0 && panel.gapRemaining < 0.4) {
+                const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
+                for (let i = panel.rawActiveLine + 1; i < lines.length; i++) {
+                    if (lines[i].text.trim().length > 0) {
+                        panel.snappedLine = i
+                        break
+                    }
+                }
+            }
+            // Release snap once raw position catches up (or seeked backwards)
+            if (panel.snappedLine >= 0 && panel.rawActiveLine >= panel.snappedLine) {
+                panel.snappedLine = -1
             }
         }
     }
