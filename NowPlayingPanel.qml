@@ -60,9 +60,17 @@ PopupWindow {
 
     Timer {
         interval: 250
-        running: panel.visible && panel.activePlayer && panel.activePlayer.positionSupported
+        running: panel.visible && panel.activePlayer
         repeat: true
         onTriggered: {
+            // Try direct read every tick — more robust than signal-only
+            if (panel.activePlayer) {
+                const pos = panel.activePlayer.position
+                if (isFinite(pos) && pos >= 0) {
+                    panel.lastKnownPosition = pos
+                    panel.lastPositionTime = Date.now()
+                }
+            }
             if (panel.isPlaying) {
                 const elapsed = (Date.now() - panel.lastPositionTime) / 1000
                 panel.trackedPosition = panel.lastKnownPosition + elapsed * 1e6
@@ -96,6 +104,14 @@ PopupWindow {
     function openPanel() {
         leaveTimer.stop()
         visible = true
+        console.log("NPP openPlayer:", activePlayer ? activePlayer.identity || activePlayer.desktopEntry || "?" : "null")
+        if (activePlayer) {
+            console.log("  positionSupported:", activePlayer.positionSupported)
+            console.log("  lengthSupported:", activePlayer.lengthSupported)
+            console.log("  position:", activePlayer.position)
+            console.log("  length:", activePlayer.length)
+            console.log("  canSeek:", activePlayer.canSeek)
+        }
     }
 
     function closePanel(reason) {
@@ -342,8 +358,7 @@ PopupWindow {
             // Progress bar (elapsed / total) — hidden when player
             // doesn't report length (e.g., Firefox Mpris)
             Column {
-                visible: panel.activePlayer && panel.activePlayer.lengthSupported
-                    && (panel.activePlayer.length || 0) > 0
+                visible: panel.activePlayer && (panel.activePlayer.length || 0) > 0
                 width: parent.width
                 spacing: Style.space(3)
 
@@ -362,10 +377,10 @@ PopupWindow {
 
                     // Interpolated progress (position + timer)
                     property real progressFraction: {
-                        if (!panel.activePlayer || !panel.activePlayer.positionSupported) return 0
+                        if (!panel.activePlayer) return 0
                         const total = panel.activePlayer.length || 0
-                        if (total <= 0) return 0
-                        return panel.trackedPosition / total
+                        if (total <= 0 || !isFinite(panel.trackedPosition)) return 0
+                        return Math.max(0, Math.min(1, panel.trackedPosition / total))
                     }
                 }
 

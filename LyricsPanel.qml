@@ -97,9 +97,16 @@ PopupWindow {
 
     Timer {
         interval: 200
-        running: panel.visible && panel.activePlayer && panel.activePlayer.positionSupported
+        running: panel.visible && panel.activePlayer
         repeat: true
         onTriggered: {
+            if (panel.activePlayer) {
+                const pos = panel.activePlayer.position
+                if (isFinite(pos) && pos >= 0) {
+                    panel.lastKnownPosition = pos
+                    panel.lastPositionTime = Date.now()
+                }
+            }
             if (panel.activePlayer && panel.activePlayer.isPlaying) {
                 const elapsed = (Date.now() - panel.lastPositionTime) / 1000
                 panel.trackedPosition = panel.lastKnownPosition + elapsed * 1e6
@@ -356,8 +363,7 @@ PopupWindow {
             // report length (e.g., Firefox Mpris)
             Column {
                 id: progressCol
-                visible: panel.activePlayer && panel.activePlayer.lengthSupported
-                    && (panel.activePlayer.length || 0) > 0
+                visible: panel.activePlayer && (panel.activePlayer.length || 0) > 0
                 width: parent.width
                 spacing: Style.space(3)
 
@@ -369,7 +375,7 @@ PopupWindow {
 
                     Rectangle {
                         readonly property real frac: {
-                            if (!panel.activePlayer || !panel.activePlayer.lengthSupported) return 0
+                            if (!panel.activePlayer) return 0
                             const total = panel.activePlayer.length || 0
                             if (total <= 0 || !isFinite(panel.trackedPosition)) return 0
                             return Math.max(0, Math.min(1, panel.trackedPosition / total))
