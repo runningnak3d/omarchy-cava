@@ -24,6 +24,7 @@ Item {
     property real overlayHysteresis: 4.0
     property int overlayDwellMs: 30
     property string colorMode: "bar"   // "bar" | "peak" | "max"
+    property real gainDb: 0.0          // display gain: scales levels before ballistics
     property string fixedColor: ""
     property bool themeMode: false     // accent-derived gradient instead of classic
     property int pixelSize: 16
@@ -58,6 +59,7 @@ Item {
             if (s.themeMode !== undefined) themeMode = s.themeMode;
             if (s.cells !== undefined) cells = s.cells;
             if (s.colorMode !== undefined) colorMode = s.colorMode;
+            if (s.gainDb !== undefined) gainDb = s.gainDb;
             if (s.pixelSize !== undefined) pixelSize = s.pixelSize;
         } catch (e) {}
     }
@@ -291,10 +293,12 @@ Item {
     // ---- frame pipeline (mirrors main loop) ----
     function parseFrame(line) {
         const parts = line.trim().split(";");
+        const g = Math.pow(10, gainDb / 20);
         const raw = [];
         for (let i = 0; i < bars; i++) {
             const tok = (i < parts.length) ? parts[i].trim() : "";
-            raw.push(/^\d+$/.test(tok) ? parseInt(tok, 10) : 0);
+            const v = /^\d+$/.test(tok) ? parseInt(tok, 10) : 0;
+            raw.push(Math.min(7, v * g));
         }
         rawFrame = raw;
     }
@@ -429,6 +433,9 @@ Item {
             { label: "Size", type: "num", min: 10, max: 24, step: 1, suffix: "px",
               get: () => root.pixelSize,
               set: v => { root.pixelSize = v; root.saveSetting("pixelSize", v) } },
+            { label: "Gain", type: "num", min: -12, max: 12, step: 1, suffix: " dB",
+              get: () => root.gainDb,
+              set: v => { root.gainDb = v; root.saveSetting("gainDb", v) } },
             { label: "Color mode", type: "cycle", values: ["bar", "peak", "max"],
               get: () => root.colorMode,
               set: v => { root.colorMode = v; root.saveSetting("colorMode", v) } }
