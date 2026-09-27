@@ -325,17 +325,21 @@ PopupWindow {
                 }
 
                 // Karaoke / Lyrics mode toggle
-                Rectangle {
-                    id: modeToggle
-                    width: modeLabel.implicitWidth + Style.space(12)
-                    height: Style.space(20)
+                Item {
+                    width: modeToggle.width
+                    height: parent.height
+
+                    Rectangle {
+                        id: modeToggle
+                        width: modeLabel.implicitWidth + Style.space(12)
+                        height: Style.space(20)
+                        anchors.verticalCenter: parent.verticalCenter
                     radius: height / 2
                     color: panel.karaokeMode
                         ? Qt.rgba(Color.popups.text.r, Color.popups.text.g, Color.popups.text.b, 0.15)
                         : "transparent"
                     border.color: panel.karaokeMode ? Color.popups.text : Qt.darker(Color.muted, 1.3)
                     border.width: 1
-                    anchors.verticalCenter: parent.verticalCenter
 
                     Text {
                         id: modeLabel
@@ -350,6 +354,7 @@ PopupWindow {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: panel.karaokeMode = !panel.karaokeMode
+                    }
                     }
                 }
             }
@@ -777,16 +782,19 @@ PopupWindow {
                     }
                 }
 
-                Row {
+                Item {
                     width: parent.width
+                    height: elapsedLabel.implicitHeight
                     Text {
-                        text: panel.lyricsService ? panel.lyricsService.formatTime(panel.trackedPosition) : "0:00"
+                        id: elapsedLabel
+                        text: (panel.lyricsService && panel.lyricsService.formatTime) ? panel.lyricsService.formatTime(panel.trackedPosition) : "0:00"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
+                        anchors.left: parent.left
                     }
                     Text {
-                        text: panel.activePlayer ? panel.lyricsService.formatTime(panel.activePlayer.length || 0) : "0:00"
+                        text: (panel.lyricsService && panel.lyricsService.formatTime && panel.activePlayer) ? panel.lyricsService.formatTime(panel.activePlayer.length || 0) : "0:00"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
