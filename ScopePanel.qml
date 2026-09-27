@@ -33,6 +33,7 @@ PopupWindow {
     property bool agcEnabled: false          // auto gain control
     property bool xtalkEnabled: false        // crosstalk cancel
     property bool smoothEnabled: false       // EMA trace smoothing
+    property real windowSec: 0.12            // rolling audio window (test6 base)
     property var waveL: []                   // normalized -1.0 to 1.0
     property var waveR: []
     property bool triggered: false
@@ -40,7 +41,7 @@ PopupWindow {
     property real peak: 0
     property real winMs: 0
     property real agcGain: 1.0
-    readonly property int samples: truthMode ? 512 : 256
+    readonly property int samples: (truthMode || windowSec >= 0.25) ? 512 : 256
 
     // Peak tint color state (smoothed like silly.py: 25% old + 75% new)
     property real tintR: 60
@@ -78,6 +79,7 @@ PopupWindow {
         trigLevel = 0.0
         trigHyst = 0.02
         cycles = 2.0
+        windowSec = 0.12
         invert = false
         tintEnabled = true
         phosEnabled = false
@@ -179,6 +181,7 @@ PopupWindow {
             " --trigger-level " + panel.trigLevel.toFixed(3) +
             " --trigger-hyst " + panel.trigHyst.toFixed(3) +
             " --cycles " + panel.cycles +
+            " --window " + panel.windowSec +
             (panel.lockMode ? " --lock" : " --no-lock") +
             (panel.invert ? " --invert" : "") +
             " --display " + panel.displayMode +
@@ -198,9 +201,12 @@ PopupWindow {
                     panel.winMs = o.win_ms || 0
                     panel.agcGain = o.agc || 1.0
                     if (panel.tintEnabled) panel.updateTint(panel.peak)
-                    canvasL.requestPaint()
-                    canvasR.requestPaint()
-                    canvasXY.requestPaint()
+                    if (panel.xyMode) {
+                        canvasXY.requestPaint()
+                    } else {
+                        canvasL.requestPaint()
+                        canvasR.requestPaint()
+                    }
                 } catch (e) {}
             }
         }
@@ -233,6 +239,35 @@ PopupWindow {
             colors: panel.outlineColors
             gradientAngle: panel.outlineAngle
             radius: Style.cornerRadius
+        }
+
+        // Close button (×) — absolutely anchored to the card corner.
+        // Never participates in Row layout math (that's how it vanished
+        // twice: the header row overflowed and pushed it past the edge).
+        Item {
+            id: scopeClose
+            anchors.top: parent.top
+            anchors.right: parent.right
+            width: Style.space(26)
+            height: Style.space(26)
+            z: 300
+
+            Text {
+                anchors.centerIn: parent
+                text: "×"
+                color: scopeCloseHover.containsMouse ? Color.accent : Qt.darker(Color.muted, 1.0)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.subtitle
+                font.bold: true
+            }
+
+            MouseArea {
+                id: scopeCloseHover
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: panel.closePanel("close-btn")
+            }
         }
 
         // Scroll: gain | Ctrl: trig level | Shift: hysteresis | Alt: cycles
@@ -290,7 +325,7 @@ PopupWindow {
                     font.pixelSize: Style.font.caption
                 }
 
-                Item { width: Math.max(4, parent.width - trigLabel.implicitWidth - freqLabel.implicitWidth - lvlLabel.implicitWidth - gainLabel.implicitWidth - agcLabel.implicitWidth - scopeClose.implicitWidth - Style.space(30)); height: 1 }
+                Item { width: Math.max(4, parent.width - trigLabel.implicitWidth - freqLabel.implicitWidth - lvlLabel.implicitWidth - gainLabel.implicitWidth - agcLabel.implicitWidth - Style.space(30)); height: 1 }
 
                 Text {
                     id: agcLabel
@@ -306,25 +341,6 @@ PopupWindow {
                     color: Color.popups.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.caption
-                }
-
-                Text {
-                    id: scopeClose
-                    text: "×"
-                    color: scopeCloseHover.containsMouse ? Color.accent : Qt.darker(Color.muted, 1.0)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.subtitle
-                    font.bold: true
-                    z: 200
-
-                    MouseArea {
-                        id: scopeCloseHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        z: 200
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: panel.closePanel("close-btn")
-                    }
                 }
             }
 
@@ -366,6 +382,16 @@ PopupWindow {
                     onClicked: {
                         const opts = [0.5, 1, 2, 4, 8]
                         panel.cycles = opts[(opts.indexOf(panel.cycles) + 1) % opts.length]
+                        panel.restartScope()
+                    }
+                }
+
+                ToggleText {
+                    label: "WIN:" + (panel.windowSec < 1 ? (panel.windowSec * 1000).toFixed(0) + "m" : panel.windowSec.toFixed(1) + "s")
+                    active: panel.windowSec !== 0.12
+                    onClicked: {
+                        const opts = [0.04, 0.12, 0.25, 0.5, 1.0, 2.0]
+                        panel.windowSec = opts[(opts.indexOf(panel.windowSec) + 1) % opts.length]
                         panel.restartScope()
                     }
                 }
@@ -555,7 +581,7 @@ PopupWindow {
             Text {
                 id: hintLabel
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "scroll: gain · ctrl: level · shift: hyst · alt: cycles · dbl-click: reset"
+                text: "scroll: gain · ctrl: level · shift: hyst · alt: cycles · WIN: window · dbl-click: reset"
                 color: Qt.darker(Color.muted, 1.3)
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption

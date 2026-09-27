@@ -13,6 +13,7 @@ Sends JSON lines:
 import argparse
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -104,6 +105,7 @@ class Scope:
         self.ema = args.ema
         self.display = args.display
         self.strobe_hz = args.strobe_hz
+        self.window_sec = clamp(args.window, 0.010, 2.0)
 
         # AGC (test6.py defaults; actually wired here)
         self.agc = args.agc
@@ -118,8 +120,8 @@ class Scope:
         self.rms_hist = np.zeros(self.agc_rms_frames, dtype=np.float32)
         self.rms_idx = 0
 
-        # Ring buffer (~0.5 seconds)
-        self.ring_size = args.rate // 2
+        # Ring buffer: enough for window + trigger search headroom
+        self.ring_size = max(args.rate // 2, int(self.window_sec * args.rate * 1.5))
         self.ring_l = np.zeros(self.ring_size, dtype=np.float32)
         self.ring_r = np.zeros(self.ring_size, dtype=np.float32)
         self.ring_idx = 0
@@ -198,7 +200,8 @@ class Scope:
         if not edges:
             self.running_period = 0.0
             # No trigger: just show latest window (rolling fallback)
-            n_show = min(len(L_all), out_width * 8)
+            # No trigger: show the rolling window (test6 window_sec)
+            n_show = min(len(L_all), int(self.window_sec * self.rate))
             L_out = L_all[-n_show:]
             R_out = R_all[-n_show:]
             L_disp = self._resample(L_out, out_width)
@@ -251,16 +254,18 @@ class Scope:
             x_new = np.linspace(start_f, end_f, out_len)
             L_win = np.interp(x_new, x_orig, L_all)
             R_win = np.interp(x_new, x_orig, R_all)
+            win_ms = float(end_f - start_f) / self.rate * 1000.0
         else:
             # Rolling with trigger alignment (integer shift)
             pre = clamp(self.pretrig, 0.0, 0.9) * (period_to_use or 0)
             shift = int(round(-(idx - pre)))
             L_win = np.roll(L_all, shift)
             R_win = np.roll(R_all, shift)
-            # Take last out_width*4 samples for display
-            n_show = min(len(L_win), out_width * 4)
+            # Rolling with trigger: window spans window_sec, trigger-aligned
+            n_show = min(len(L_win), int(self.window_sec * self.rate))
             L_win = L_win[-n_show:]
             R_win = R_win[-n_show:]
+            win_ms = float(n_show) / self.rate * 1000.0
 
         # Resample to display width
         L_disp = self._resample(L_win, out_width)
@@ -269,8 +274,7 @@ class Scope:
         R_disp = ema_smooth(R_disp, self.ema)
 
         peak = float(np.max(np.maximum(np.abs(L_disp), np.abs(R_disp)))) if L_disp.size else 0.0
-        win_ms = (end_f - start_f) / self.rate * 1000.0
-        return L_disp, R_disp, {"trig": True, "freq": freq, "period": self.running_period, "peak": peak, "win_ms": win_ms}
+        return L_disp, R_disp, {"trig": True, "freq": float(freq), "period": float(self.running_period), "peak": peak, "win_ms": win_ms}
 
     def _resample(self, arr, width):
         """Resample to exactly `width` points, with min/max preservation."""
@@ -297,6 +301,8 @@ def main():
     p.add_argument("--no-lock", dest="lock", action="store_false")
     p.add_argument("--cycles", type=float, default=2.0)
     p.add_argument("--pretrig", type=float, default=0.15)
+    p.add_argument("--window", type=float, default=0.12,
+                   help="rolling-window seconds across width (test6 auto_window base)")
     p.add_argument("--invert", action="store_true")
     p.add_argument("--crosstalk", type=float, default=0.0, help="R -= L * factor (0.0=off, ~0.05 subtle)")
     p.add_argument("--ema", type=float, default=0.0, help="Trace EMA smoothing 0.0-0.99")
@@ -313,7 +319,7 @@ def main():
         print(json.dumps({"error": "parec not found"}), flush=True)
         return 1
 
-    frame_bytes = 2048
+    frame_bytes = 8192
     period = 1.0 / max(1.0, args.fps)
     next_t = time.monotonic()
     min_capture_dt = 1.0 / max(0.2, args.strobe_hz)
@@ -321,17 +327,43 @@ def main():
     single_done = False
     held = None  # (L, R, info) for strobe/single hold
 
+    # Non-blocking drain: consume ALL pending audio each frame.
+    # The old single-read-per-iteration consumed 61KB/s of the 192KB/s
+    # stream — the pipe backpressured and burst, causing the periodic
+    # 0.125-0.5s hangs.
+    import fcntl
+    import select as _select
+    fd = proc.stdout.fileno()
+    fl = fcntl.fcntl(fd, fcntl.F_GETFL)
+    fcntl.fcntl(fd, fcntl.F_SETFL, fl | os.O_NONBLOCK)
+    buf = b""
+
+    def push_bytes(b):
+        nonlocal buf
+        buf += b
+        while len(buf) >= 4:
+            frames = len(buf) // 2048  # process in 1024-frame chunks
+            if frames == 0:
+                break
+            take_bytes = frames * 2048
+            stereo = np.frombuffer(buf[:take_bytes], dtype=np.int16).astype(np.float32) / 32768.0
+            stereo = stereo.reshape(-1, 2)
+            scope.push(stereo)
+            buf = buf[take_bytes:]
+
     try:
         while True:
-            chunk = proc.stdout.read(frame_bytes)
-            if not chunk:
-                break
-            frames = len(chunk) // 4
-            if frames == 0:
-                continue
-            stereo = np.frombuffer(chunk[:frames * 4], dtype=np.int16).astype(np.float32) / 32768.0
-            stereo = stereo.reshape(frames, 2)
-            scope.push(stereo)
+            # Wait for audio (up to 50ms), then drain everything pending
+            r, _, _ = _select.select([fd], [], [], 0.05)
+            if r:
+                while True:
+                    try:
+                        chunk = os.read(fd, 65536)
+                    except BlockingIOError:
+                        break
+                    if not chunk:
+                        break
+                    push_bytes(chunk)
 
             now = time.monotonic()
             if args.display == "rolling":
@@ -361,6 +393,7 @@ def main():
                 }
                 print(json.dumps(out), flush=True)
 
+            # Pace output to fps (audio drain is decoupled above)
             next_t += period
             dt = next_t - time.monotonic()
             if dt > 0:
