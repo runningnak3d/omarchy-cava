@@ -65,6 +65,39 @@ PopupWindow {
         return rem > 0 ? rem : -1
     }
 
+    // Gap countdown: seconds from now until the next lyric line, when
+    // we're in an instrumental break (> 2.5s remaining)
+    readonly property real gapRemaining: {
+        if (!lyricsService || !lyricsService.synced) return 0
+        const lines = lyricsService.currentLines
+        if (lines.length === 0 || activeLine < 0) return 0
+        // Find next non-empty line after the active one
+        for (let i = activeLine + 1; i < lines.length; i++) {
+            if (lines[i].text.trim().length > 0) {
+                const rem = lines[i].time - (trackedPosition + syncOffset)
+                return rem > 2.5 ? rem : 0
+            }
+        }
+        return 0
+    }
+
+    // Next lyric text (for the gap countdown preview)
+    readonly property string gapNextText: {
+        if (!lyricsService || !lyricsService.synced) return ""
+        const lines = lyricsService.currentLines
+        if (activeLine < 0) return ""
+        for (let i = activeLine + 1; i < lines.length; i++) {
+            if (lines[i].text.trim().length > 0) return lines[i].text
+        }
+        return ""
+    }
+
+    // Beat indicator: which "beat" (0-3) we're on during a gap
+    readonly property int beatIndex: {
+        if (gapRemaining <= 0) return -1
+        return Math.floor((trackedPosition + syncOffset) * 2) % 4  // ~120 BPM
+    }
+
     function openPanel(player, service) {
         activePlayer = player
         lyricsService = service
@@ -488,6 +521,62 @@ PopupWindow {
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
                     }
+                }
+            }
+
+            // Gap countdown: "next verse" indicator during instrumental breaks
+            Column {
+                width: parent.width
+                spacing: Style.space(4)
+                visible: panel.gapRemaining > 0 && panel.introRemaining <= 0
+
+                // Beat dots: 4 pulsing circles cycling at ~120 BPM
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: Style.space(6)
+
+                    Repeater {
+                        model: 4
+                        delegate: Rectangle {
+                            width: Style.space(6)
+                            height: width
+                            radius: width / 2
+                            color: index === panel.beatIndex
+                                ? Color.accent
+                                : Qt.darker(Color.muted, 1.3)
+                            opacity: index === panel.beatIndex ? 1.0 : 0.3
+
+                            Behavior on color { ColorAnimation { duration: 100 } }
+                            Behavior on opacity { NumberAnimation { duration: 100 } }
+                        }
+                    }
+                }
+
+                // Next lyric preview (dimmed)
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: panel.gapNextText
+                    color: Qt.darker(Color.accent, 1.3)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.body
+                    font.italic: true
+                    opacity: 0.7
+                    elide: Text.ElideRight
+                    width: parent.width - Style.space(24)
+                    horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
+                    visible: panel.gapNextText !== ""
+                }
+
+                // Seconds countdown
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "♪ " + panel.gapRemaining.toFixed(1) + "s"
+                    color: Color.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.subtitle
+                    font.bold: true
+                    opacity: 0.8
                 }
             }
 
