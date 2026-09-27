@@ -1,0 +1,44 @@
+# Cava Braille Meter for Omarchy
+
+A braille-grid audio spectrum analyzer for the Omarchy bar. Two mini-bars per
+braille cell with independent peak dots, attack/hold/fall ballistics, overlay
+hysteresis, silence gating, and level-based coloring — driven by
+[cava](https://github.com/karlstav/cava) in raw ASCII mode.
+
+Native QML port of a Waybar custom module (`cava_waybar30.py`) that was tuned
+by ear across a dozen generations of iterations.
+
+## Install
+
+```
+omarchy plugin add https://github.com/<you>/omarchy-cava.git --enable
+```
+
+Requires: `cava` (and a PulseAudio/PipeWire server, i.e. any Omarchy system).
+
+## Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `cells` | 20 | Visible braille cells (each holds 2 mini-bars) |
+| `framerate` | 90 | cava + render pacing (fps) |
+| `attackMs` | 25 | Bar rise smoothing |
+| `holdMs` | 120 | Hold before fall begins |
+| `fallMs` | 350 | Bar fall time |
+| `silenceThreshold` / `silenceFrames` | 2 / 12 | Fast-stop gate |
+| `peakHoldMs` / `peakFallMs` | 0 / 420 | Peak dot physics |
+| `overlayGap` / `overlayHysteresis` / `overlayDwellMs` | 7 / 4 / 30 | When a peak dot appears |
+| `colorMode` | bar | `bar` / `peak` / `max` level selects the cell color |
+| `fixedColor` | — | Override gradient with one color |
+
+## History & Credits
+
+The DSP and visual tuning — attack/hold/fall envelopes, peak latch hysteresis,
+braille cell encoding, and the silence gate — were developed for Waybar by
+**Brian Rook** over many months of listening.
+
+This QML port was pair-programmed with **Rook** (AI collaborator, GLM via
+opencode), with the ballistics translated line-for-line from the Python
+original so the feel carries over unchanged.
+
+License: MIT (see LICENSE).

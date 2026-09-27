@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "swango.cava",
+  "name": "Cava Braille Meter",
+  "version": "0.1.0",
+  "author": "Brian Rook",
+  "license": "MIT",
+  "description": "Braille-grid audio spectrum for the Omarchy bar: two mini-bars per cell with peak dots, attack/hold/fall ballistics, and level-based coloring. Native QML port of a heavily-tuned Waybar custom module.",
+  "kinds": ["bar-widget"],
+  "activation": "on-demand",
+  "entryPoints": {
+    "barWidget": "CavaMeter.qml"
+  },
+  "barWidget": {
+    "displayName": "Cava Meter",
+    "description": "Braille spectrum analyzer driven by cava",
+    "category": "Media",
+    "aliases": ["cava", "spectrum", "visualizer"],
+    "allowMultiple": false,
+    "defaults": {
+      "cells": 20,
+      "framerate": 90,
+      "attackMs": 25,
+      "holdMs": 120,
+      "fallMs": 350,
+      "silenceThreshold": 2,
+      "silenceFrames": 12,
+      "peakHoldMs": 0,
+      "peakFallMs": 420,
+      "overlayGap": 7.0,
+      "overlayHysteresis": 4.0,
+      "overlayDwellMs": 30,
+      "colorMode": "bar",
+      "fixedColor": ""
+    }
+  }
+}
