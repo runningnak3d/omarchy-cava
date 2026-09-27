@@ -295,7 +295,7 @@ PopupWindow {
             anchors.margins: Style.spacing.popupPadding + panel.outlineWidth
             spacing: Style.space(10)
 
-            // Header: song title + status
+            // Header: song title + status + mode toggle
             Row {
                 width: parent.width
                 spacing: Style.space(8)
@@ -307,7 +307,8 @@ PopupWindow {
                     font.pixelSize: Style.font.subtitle
                     font.bold: true
                     elide: Text.ElideRight
-                    width: parent.width - statusText.implicitWidth - Style.space(8)
+                    // Account for BOTH the status text and the toggle
+                    width: parent.width - statusText.implicitWidth - modeToggle.implicitWidth - Style.space(16)
                     textFormat: Text.PlainText
                 }
 
@@ -321,15 +322,16 @@ PopupWindow {
                     color: Qt.darker(Color.popups.text, 1.6)
                     font.family: Style.font.family
                     font.pixelSize: Style.font.caption
-                    anchors.baseline: parent.children[0].baseline
                 }
 
-                // Karaoke / Lyrics mode toggle — just the emoji, clickable
+                // Mode toggle
                 Text {
+                    id: modeToggle
                     text: panel.karaokeMode ? "LYRICS" : "KARAOKE"
-                    color: panel.karaokeMode ? Color.accent : Qt.darker(Color.muted, 1.2)
+                    color: panel.karaokeMode ? Color.accent : Qt.darker(Color.muted, 1.0)
                     font.family: Style.font.family
-                    font.pixelSize: Style.font.subtitle
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
 
                     MouseArea {
                         anchors.fill: parent
