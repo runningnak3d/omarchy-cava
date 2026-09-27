@@ -55,6 +55,16 @@ PopupWindow {
         ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition + syncOffset)
         : -1
 
+    // Intro countdown: seconds until the first lyric (when before it)
+    readonly property real introRemaining: {
+        if (!lyricsService || !lyricsService.synced) return -1
+        if (lyricsService.currentLines.length === 0) return -1
+        if (activeLine >= 0) return -1  // already in the lyrics
+        const firstTime = lyricsService.currentLines[0].time
+        const rem = firstTime - (trackedPosition + syncOffset)
+        return rem > 0 ? rem : -1
+    }
+
     function openPanel(player, service) {
         activePlayer = player
         lyricsService = service
@@ -121,7 +131,9 @@ PopupWindow {
         onTriggered: {
             if (panel.activePlayer) {
                 const pos = panel.activePlayer.position
-                if (isFinite(pos) && pos >= 0) {
+                // Only accept reads that differ from the last known value —
+                // stale D-Bus reads would reset interpolation and cause jitter
+                if (isFinite(pos) && pos >= 0 && Math.abs(pos - panel.lastKnownPosition) > 0.05) {
                     panel.lastKnownPosition = pos
                     panel.lastPositionTime = Date.now()
                 }
@@ -253,6 +265,49 @@ PopupWindow {
                     font.family: Style.font.family
                     font.pixelSize: Style.font.caption
                     anchors.baseline: parent.children[0].baseline
+                }
+            }
+
+            // Intro countdown: "First verse in X.Xs" before the first lyric
+            Column {
+                width: parent.width
+                spacing: Style.space(4)
+                visible: panel.introRemaining > 0
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: {
+                        const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
+                        return lines.length > 0 ? lines[0].text : ""
+                    }
+                    color: Qt.darker(Color.accent, 1.3)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.body
+                    font.italic: true
+                    opacity: 0.7
+                    elide: Text.ElideRight
+                    width: parent.width - Style.space(24)
+                    horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "♪ " + panel.introRemaining.toFixed(1) + "s"
+                    color: Color.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.title
+                    font.bold: true
+                    opacity: 0.8
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Style.space(40)
+                    height: Style.space(2)
+                    radius: height / 2
+                    color: Qt.darker(Color.accent, 1.5)
+                    opacity: 0.4
                 }
             }
 
