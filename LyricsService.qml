@@ -45,9 +45,16 @@ QtObject {
         plainText = ""
         synced = false
 
+        // Clean Firefox-style titles: "Artist - Track" -> "Track"
+        let cleanTitle = (title || "").trim()
+        if (artist && cleanTitle.startsWith(artist + " - ")) {
+            cleanTitle = cleanTitle.substring(artist.length + 3).trim()
+        }
+        console.log("LYRICS fetch:", JSON.stringify(artist), JSON.stringify(cleanTitle), JSON.stringify(album))
+
         const url = "https://lrclib.net/api/get" +
             "?artist_name=" + encodeURIComponent(artist || "") +
-            "&track_name=" + encodeURIComponent(title || "") +
+            "&track_name=" + encodeURIComponent(cleanTitle) +
             "&album_name=" + encodeURIComponent(album || "")
 
         const xhr = new XMLHttpRequest()
@@ -56,6 +63,7 @@ QtObject {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             loading = false
 
+            console.log("LYRICS response:", xhr.status, "bytes:", xhr.responseText ? xhr.responseText.length : 0)
             if (xhr.status === 200) {
                 try {
                     const data = JSON.parse(xhr.responseText)
@@ -73,6 +81,7 @@ QtObject {
                     fetchFailed(errorMessage)
                 }
             } else if (xhr.status === 404) {
+                console.log("LYRICS: not found for", artist, cleanTitle)
                 notFound = true
                 fetchFailed("Not found")
             } else {

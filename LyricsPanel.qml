@@ -352,9 +352,12 @@ PopupWindow {
                 }
             }
 
-            // Progress bar at the bottom
+            // Progress bar at the bottom — hidden when player doesn't
+            // report length (e.g., Firefox Mpris)
             Column {
                 id: progressCol
+                visible: panel.activePlayer && panel.activePlayer.lengthSupported
+                    && (panel.activePlayer.length || 0) > 0
                 width: parent.width
                 spacing: Style.space(3)
 
@@ -365,9 +368,13 @@ PopupWindow {
                     color: Qt.darker(Color.muted, 1.3)
 
                     Rectangle {
-                        width: Math.max(0, Math.min(parent.width,
-                            parent.width * (panel.activePlayer && panel.activePlayer.length > 0
-                                ? panel.trackedPosition / panel.activePlayer.length : 0)))
+                        readonly property real frac: {
+                            if (!panel.activePlayer || !panel.activePlayer.lengthSupported) return 0
+                            const total = panel.activePlayer.length || 0
+                            if (total <= 0 || !isFinite(panel.trackedPosition)) return 0
+                            return Math.max(0, Math.min(1, panel.trackedPosition / total))
+                        }
+                        width: parent.width * frac
                         height: parent.height
                         radius: parent.radius
                         color: Color.accent

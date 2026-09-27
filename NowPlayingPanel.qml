@@ -339,8 +339,11 @@ PopupWindow {
                 }
             }
 
-            // Progress bar (elapsed / total) — always visible in hover panel
+            // Progress bar (elapsed / total) — hidden when player
+            // doesn't report length (e.g., Firefox Mpris)
             Column {
+                visible: panel.activePlayer && panel.activePlayer.lengthSupported
+                    && (panel.activePlayer.length || 0) > 0
                 width: parent.width
                 spacing: Style.space(3)
 
@@ -371,7 +374,8 @@ PopupWindow {
 
                     Text {
                         text: panel.activePlayer && panel.activePlayer.positionSupported
-                            ? formatTime(panel.trackedPosition / 1e6) : "0:00"
+                            && (panel.activePlayer.length || 0) > 0
+                            ? formatTime(panel.trackedPosition / 1e6) : "—:—"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
