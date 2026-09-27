@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import qs.Commons
 
 // Cava Braille Meter — native QML port of Brian Rook's waybar cava_waybar30.py
 // (braille-grid renderer: 2 mini-bars per cell, peak dots, attack/hold/fall
@@ -23,14 +24,15 @@ Item {
     property int overlayDwellMs: 30
     property string colorMode: "bar"   // "bar" | "peak" | "max"
     property string fixedColor: ""
+    property bool themeMode: false     // accent-derived gradient instead of classic
     property int pixelSize: 16
     property string fontFamily: "monospace"
 
     readonly property int bars: cells * 2
 
-    // ---- gradient (8 steps: green -> yellow -> orange -> red) ----
+    // ---- gradient (8 steps: green -> yellow -> orange -> red; themeMode: accent) ----
     readonly property var gradStops: [[0,255,0],[255,255,0],[255,165,0],[255,0,0]]
-    readonly property var grad: buildGrad(8)
+    readonly property var grad: themeMode ? buildThemeGrad(8) : buildGrad(8)
 
     // ---- state ----
     property var levels: []      // envelope bar levels (float 0..7)
@@ -66,6 +68,20 @@ Item {
         }
         while (out.length < n) out.push(out[out.length-1] || Qt.rgba(0,1,0,1));
         return out.slice(0, n);
+    }
+
+    function buildThemeGrad(n) {
+        const a = Color.accent;
+        const base = Color.background;
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const t = i / (n - 1);
+            out.push(Qt.rgba(
+                base.r + (a.r - base.r) * Math.pow(t, 0.7),
+                base.g + (a.g - base.g) * Math.pow(t, 0.7),
+                base.b + (a.b - base.b) * Math.pow(t, 0.7), 1));
+        }
+        return out;
     }
 
     function nowSec() { return Date.now() / 1000; }

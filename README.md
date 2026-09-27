@@ -42,3 +42,13 @@ opencode), with the ballistics translated line-for-line from the Python
 original so the feel carries over unchanged.
 
 License: MIT (see LICENSE).
+
+## Theming (v0.2.0)
+
+The widget consumes the shell's theme via `qs.Commons` — no configuration
+needed when hosted in the Omarchy bar. Chrome-free by design (only the cells
+render), and the new `themeMode` option derives the level gradient from the
+theme accent instead of the classic green→red.
+
+Outside the shell (standalone quickshell configs), provide a compatible
+`qs.Commons` Color singleton that reads the Omarchy theme state.
