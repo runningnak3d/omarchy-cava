@@ -97,6 +97,9 @@ PopupWindow {
 
     readonly property int activeLine: snappedLine >= 0 ? snappedLine : rawActiveLine
 
+    // Karaoke mode: show only the current/next lyric, not the full list
+    property bool karaokeMode: false
+
     // Beat indicator: which "beat" (0-3) we're on during a gap
     readonly property int beatIndex: {
         if (gapRemaining <= 0) return -1
@@ -320,6 +323,35 @@ PopupWindow {
                     font.pixelSize: Style.font.caption
                     anchors.baseline: parent.children[0].baseline
                 }
+
+                // Karaoke / Lyrics mode toggle
+                Rectangle {
+                    id: modeToggle
+                    width: modeLabel.implicitWidth + Style.space(12)
+                    height: Style.space(20)
+                    radius: height / 2
+                    color: panel.karaokeMode
+                        ? Qt.rgba(Color.popups.text.r, Color.popups.text.g, Color.popups.text.b, 0.15)
+                        : "transparent"
+                    border.color: panel.karaokeMode ? Color.popups.text : Qt.darker(Color.muted, 1.3)
+                    border.width: 1
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                        id: modeLabel
+                        anchors.centerIn: parent
+                        text: panel.karaokeMode ? "🎤" : "☰"
+                        color: panel.karaokeMode ? Color.popups.text : Qt.darker(Color.muted, 1.2)
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.caption
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.karaokeMode = !panel.karaokeMode
+                    }
+                }
             }
 
             // Intro countdown: "First verse in X.Xs" before the first lyric
@@ -365,7 +397,52 @@ PopupWindow {
                 }
             }
 
-            // Lyrics content
+            // Karaoke mode: single large lyric, centered
+            Column {
+                visible: panel.karaokeMode && panel.lyricsService && panel.lyricsService.synced
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Style.space(12)
+                height: parent.height
+
+                Item { width: 1; height: parent.height / 2 - karaokeText.height / 2 - Style.space(20) }
+
+                Text {
+                    id: karaokeText
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: {
+                        const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
+                        if (panel.activeLine >= 0 && panel.activeLine < lines.length) {
+                            const t = lines[panel.activeLine].text
+                            if (t.trim().length > 0) return t
+                        }
+                        // During a gap, show the next lyric
+                        if (panel.gapNextText !== "") return panel.gapNextText
+                        return lines.length > 0 ? lines[0].text : ""
+                    }
+                    color: Color.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Math.round(Style.space(16))
+                    font.bold: true
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    width: parent.width - Style.space(24)
+                    horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
+
+                    Behavior on text { NumberAnimation { properties: "opacity"; from: 0; to: 1; duration: 150 } }
+                }
+
+                // Subtle "next" hint during instrumental gaps
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: panel.gapRemaining > 0
+                    text: "in " + panel.gapRemaining.toFixed(1) + "s"
+                    color: Qt.darker(Color.popups.text, 1.5)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                }
+            }
+
+            // Lyrics content (list view mode)
             Item {
                 width: parent.width
                 height: parent.height - headerCol.implicitHeight - progressCol.implicitHeight - Style.space(20)
@@ -374,6 +451,7 @@ PopupWindow {
                 // Synced lyrics: scrollable list with highlighting
                 ListView {
                     id: lyricsView
+                    visible: !panel.karaokeMode
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -499,7 +577,7 @@ PopupWindow {
                 // Plain lyrics (no timestamps): static text
                 ScrollView {
                     anchors.fill: parent
-                    visible: panel.lyricsService && !panel.lyricsService.synced &&
+                    visible: !panel.karaokeMode && panel.lyricsService && !panel.lyricsService.synced &&
                              !panel.lyricsService.loading && !panel.lyricsService.notFound &&
                              panel.lyricsService.plainText.length > 0
 
@@ -519,7 +597,7 @@ PopupWindow {
                 Column {
                     anchors.centerIn: parent
                     spacing: Style.space(6)
-                    visible: panel.lyricsService &&
+                    visible: !panel.karaokeMode && panel.lyricsService &&
                         (panel.lyricsService.loading || panel.lyricsService.notFound ||
                          (!panel.lyricsService.synced && panel.lyricsService.plainText.length === 0))
 
