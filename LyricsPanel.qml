@@ -396,7 +396,7 @@ PopupWindow {
             Column {
                 width: parent.width
                 spacing: Style.space(4)
-                visible: panel.introRemaining > 0
+                visible: panel.karaokeMode && panel.introRemaining > 0
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -504,7 +504,7 @@ PopupWindow {
 
                     Text {
                         id: karaokeHint
-                        visible: panel.gapRemaining > 0
+                        visible: panel.karaokeMode && panel.gapRemaining > 0
                         text: "in " + panel.gapRemaining.toFixed(1) + "s"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
@@ -542,7 +542,7 @@ PopupWindow {
                         // Shows "♪ [next lyric] — X.Xs" when active
                         Column {
                             id: countdownRow
-                            visible: modelData.text.trim().length === 0 && index === panel.activeLine
+                            visible: panel.karaokeMode && modelData.text.trim().length === 0 && index === panel.activeLine
                             anchors.centerIn: parent
                             spacing: Style.space(2)
 
@@ -696,7 +696,7 @@ PopupWindow {
             Column {
                 width: parent.width
                 spacing: Style.space(4)
-                visible: panel.gapRemaining > 0 && panel.introRemaining <= 0
+                visible: panel.karaokeMode && panel.gapRemaining > 0 && panel.introRemaining <= 0
 
                 // Beat dots: 4 pulsing circles cycling at ~120 BPM
                 Row {
