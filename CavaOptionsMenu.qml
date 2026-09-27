@@ -4,8 +4,10 @@ import Quickshell.Hyprland
 import qs.Commons
 
 // Right-click options menu for bar meter widgets (cava flavor).
-// Pattern follows the shell's Ui.PopupCard: focus-grab dismissal across
-// popup + anchor windows, popups surface colors from Color.popups.
+// Visual language follows the shell's Ui.PopupCard / tray popups:
+// popups surface colors, Style.cornerRadius, Style typography and spacing.
+// Dismissal: focus grab armed after the popup maps (arming immediately
+// races surface mapping and blocks input), plus hover-leave fallback.
 // Items are data-driven:
 //   { label, type: "bool"|"num"|"cycle", get: fn, set: fn(v),
 //     min, max, step, values: [..], suffix }
@@ -21,20 +23,46 @@ PopupWindow {
     readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
 
     visible: false
-    implicitWidth: 250
-    implicitHeight: menuColumn.implicitHeight + 20
+    implicitWidth: Style.space(230)
+    implicitHeight: menuColumn.implicitHeight + Style.spacing.popupPadding * 2
     color: "transparent"
 
     function openMenu() {
+        leaveTimer.stop()
         visible = true
+        armTimer.restart()
     }
 
-    function closeMenu() { visible = false }
+    function closeMenu() {
+        visible = false
+        armTimer.stop()
+        leaveTimer.stop()
+    }
+
+    // Arm the grab only after the popup surface has mapped; arming in the
+    // same frame as visible=true races mapping and the grab ends up routing
+    // input away from the popup itself (clicks silently dead).
+    Timer {
+        id: armTimer
+        interval: 120
+        repeat: false
+        running: false
+        triggeredOnStart: false
+    }
 
     HyprlandFocusGrab {
-        active: menu.visible
+        active: menu.visible && armTimer.triggered
         windows: menu.anchorWindow ? [menu, menu.anchorWindow] : [menu]
         onCleared: menu.closeMenu()
+    }
+
+    // Fallback dismissal: pointer away from the popup for a beat.
+    Timer {
+        id: leaveTimer
+        interval: 700
+        repeat: false
+        running: menu.visible && !menuHover.hovered && armTimer.triggered
+        onTriggered: menu.closeMenu()
     }
 
     anchor {
@@ -45,24 +73,29 @@ PopupWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: 10
+        radius: Style.cornerRadius
         color: Color.popups.background
         border.color: Color.popups.border
-        border.width: 1
+        border.width: Math.max(1, Style.space(2))
+
+        HoverHandler {
+            id: menuHover
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        }
 
         Column {
             id: menuColumn
             anchors.fill: parent
-            anchors.margins: 10
+            anchors.margins: Style.spacing.popupPadding
             spacing: 2
 
             Text {
                 text: menu.title
                 color: Color.popups.text
-                font.pixelSize: 13
+                font.pixelSize: Style.font.body
                 font.bold: true
-                leftPadding: 8
-                bottomPadding: 4
+                leftPadding: Style.space(8)
+                bottomPadding: Style.space(6)
             }
 
             Repeater {
@@ -70,71 +103,74 @@ PopupWindow {
 
                 delegate: Rectangle {
                     width: menuColumn.width
-                    height: 32
-                    radius: 8
+                    height: Style.space(30)
+                    radius: Math.max(4, Style.cornerRadius - 3)
                     color: rowHover.hovered
                         ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.12)
                         : "transparent"
 
-                    HoverHandler { id: rowHover }
+                    HoverHandler {
+                        id: rowHover
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    }
 
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: Style.space(12)
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.label
                         color: Color.popups.text
-                        font.pixelSize: 13
+                        font.pixelSize: Style.font.body
                     }
 
                     Text {
                         visible: modelData.type === "bool"
                         anchors.right: parent.right
-                        anchors.rightMargin: 14
+                        anchors.rightMargin: Style.space(14)
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.get() ? "✓" : "✗"
                         color: modelData.get() ? Color.accent : Color.muted
-                        font.pixelSize: 14
+                        font.pixelSize: Style.font.subtitle
                         font.bold: true
                     }
 
                     Row {
                         visible: modelData.type === "num"
                         anchors.right: parent.right
-                        anchors.rightMargin: 10
+                        anchors.rightMargin: Style.space(10)
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
+                        spacing: Style.space(10)
 
                         Text {
                             text: "−"
                             color: Color.accent
-                            font.pixelSize: 16
+                            font.pixelSize: Style.font.subtitle
                             font.bold: true
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    var v = Math.max(modelData.min, (modelData.get() !== undefined ? modelData.get() : modelData.min) - modelData.step)
-                                    modelData.set(v)
+                                    const cur = modelData.get() !== undefined ? modelData.get() : modelData.min
+                                    modelData.set(Math.max(modelData.min, cur - modelData.step))
                                 }
                             }
                         }
                         Text {
                             text: (modelData.get() !== undefined ? modelData.get() : "–") + (modelData.suffix || "")
                             color: Color.popups.text
-                            font.pixelSize: 13
+                            font.pixelSize: Style.font.body
                         }
                         Text {
                             text: "+"
                             color: Color.accent
-                            font.pixelSize: 16
+                            font.pixelSize: Style.font.subtitle
                             font.bold: true
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    var v = Math.min(modelData.max, (modelData.get() !== undefined ? modelData.get() : modelData.min) + modelData.step)
-                                    modelData.set(v)
+                                    const cur = modelData.get() !== undefined ? modelData.get() : modelData.min
+                                    modelData.set(Math.min(modelData.max, cur + modelData.step))
                                 }
                             }
                         }
@@ -143,11 +179,11 @@ PopupWindow {
                     Text {
                         visible: modelData.type === "cycle"
                         anchors.right: parent.right
-                        anchors.rightMargin: 14
+                        anchors.rightMargin: Style.space(14)
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.get() + "  ▸"
                         color: Color.popups.text
-                        font.pixelSize: 13
+                        font.pixelSize: Style.font.body
                     }
 
                     MouseArea {
@@ -158,8 +194,8 @@ PopupWindow {
                             if (modelData.type === "bool") {
                                 modelData.set(!modelData.get())
                             } else {
-                                var vals = modelData.values
-                                var i = vals.indexOf(modelData.get())
+                                const vals = modelData.values
+                                const i = vals.indexOf(modelData.get())
                                 modelData.set(vals[(i + 1) % vals.length])
                             }
                             menu.closeMenu()
