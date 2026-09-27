@@ -592,50 +592,31 @@ PopupWindow {
                             }
                         }
 
-                        // Normal lyric line (with word highlighting on active line)
+                        // Normal lyric line — pure LRC: whole line highlights
+                        // at the timestamp. Word-level sync is karaoke-only.
                         Text {
                             id: lyricText
-                            visible: modelData.text.trim().length > 0 && index !== panel.activeLine
+                            visible: modelData.text.trim().length > 0
                             text: modelData.text
-                            color: index < panel.activeLine
-                                ? Qt.darker(Color.popups.text, 1.8)
-                                : Color.popups.text
+                            color: index === panel.activeLine
+                                ? Color.accent
+                                : (index < panel.activeLine
+                                    ? Qt.darker(Color.popups.text, 1.8)
+                                    : Color.popups.text)
                             font.family: Style.font.family
-                            font.pixelSize: Style.font.body
-                            opacity: index < panel.activeLine ? 0.4 : 0.7
+                            font.pixelSize: index === panel.activeLine
+                                ? Style.font.subtitle : Style.font.body
+                            font.bold: index === panel.activeLine
+                            opacity: index === panel.activeLine ? 1.0 :
+                                     (index < panel.activeLine ? 0.4 : 0.7)
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             width: parent.width - Style.space(8)
                             x: Style.space(4)
 
                             Behavior on color { ColorAnimation { duration: 200 } }
                             Behavior on opacity { NumberAnimation { duration: 200 } }
-                        }
-
-                        // Active line: word-by-word highlighting
-                        Flow {
-                            visible: modelData.text.trim().length > 0 && index === panel.activeLine
-                            width: parent.width - Style.space(8)
-                            x: Style.space(4)
-                            spacing: Style.space(2)
-
-                            Repeater {
-                                model: index === panel.activeLine ? panel.wordTimings.length : 0
-
-                                delegate: Text {
-                                    text: panel.wordTimings[index] ? panel.wordTimings[index].word : ""
-                                    color: index === panel.activeWord
-                                        ? Color.accent
-                                        : Color.popups.text
-                                    font.family: Style.font.family
-                                    font.pixelSize: Style.font.subtitle
-                                    font.bold: index === panel.activeWord
-                                    opacity: index <= panel.activeWord ? 1.0 : 0.6
-
-                                    Behavior on color { ColorAnimation { duration: 80 } }
-                                    Behavior on opacity { NumberAnimation { duration: 80 } }
-                                    Behavior on font.bold { NumberAnimation { duration: 80 } }
-                                }
-                            }
+                            Behavior on font.pixelSize { NumberAnimation { duration: 150 } }
+                            Behavior on font.bold { NumberAnimation { duration: 150 } }
                         }
 
                         MouseArea {
