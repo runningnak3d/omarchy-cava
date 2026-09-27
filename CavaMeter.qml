@@ -413,11 +413,16 @@ Item {
 
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.RightButton
+        acceptedButtons: Qt.RightButton | Qt.MiddleButton
         cursorShape: Qt.ArrowCursor
         onClicked: function(mouse) {
-            optionsMenu.anchorWidget = root
-            optionsMenu.openMenu()
+            if (mouse.button === Qt.RightButton) {
+                optionsMenu.anchorWidget = root
+                optionsMenu.openMenu()
+            } else if (mouse.button === Qt.MiddleButton) {
+                scopePanel.anchorWidget = root
+                scopePanel.openPanel()
+            }
         }
     }
 
@@ -449,6 +454,11 @@ Item {
 
     NowPlayingPanel {
         id: nowPlaying
+        barPosition: "bottom"
+    }
+
+    ScopePanel {
+        id: scopePanel
         barPosition: "bottom"
     }
 
