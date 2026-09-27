@@ -227,7 +227,7 @@ PopupWindow {
 
                             readonly property bool needsScroll: implicitWidth > parent.width
                             readonly property real scrollRange: needsScroll ? implicitWidth - parent.width : 0
-                            readonly property int scrollDuration: Math.max(2500, scrollRange * 28)
+                            readonly property int scrollDuration: Math.max(4000, scrollRange * 45)
 
                             onTextChanged: {
                                 titleScroll.stop()
@@ -240,21 +240,14 @@ PopupWindow {
                             running: titleText.needsScroll
                             loops: Animation.Infinite
 
-                            PauseAnimation { duration: 1800 }
-                            NumberAnimation {
-                                target: titleText
-                                property: "x"
-                                to: -(titleText.scrollRange + Style.space(8))
-                                duration: titleText.scrollDuration
-                                easing.type: Easing.InOutQuad
-                            }
                             PauseAnimation { duration: 2200 }
                             NumberAnimation {
                                 target: titleText
                                 property: "x"
-                                to: 0
+                                from: 0
+                                to: -(titleText.scrollRange + Style.space(12))
                                 duration: titleText.scrollDuration
-                                easing.type: Easing.InOutQuad
+                                easing.type: Easing.Linear
                             }
                         }
                     }
