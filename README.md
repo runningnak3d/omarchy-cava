@@ -52,3 +52,12 @@ theme accent instead of the classic green→red.
 
 Outside the shell (standalone quickshell configs), provide a compatible
 `qs.Commons` Color singleton that reads the Omarchy theme state.
+
+## Right-click options (v0.3.0)
+
+Right-click the meter: **Match theme** (accent gradient), **Cells** (8–48),
+**Size**, and **Color mode** (bar/peak/max). Changes apply live — including
+respawning cava with the new bar count — and persist per-instance in
+`~/.config/swango-meters/cava.json`. Dismissal follows the shell's popup
+pattern (focus grab across popup + anchor windows); theming uses the
+popups surface colors.

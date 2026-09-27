@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.Commons
 
@@ -29,6 +30,51 @@ Item {
     property string fontFamily: "monospace"
 
     readonly property int bars: cells * 2
+    property bool booted: false
+
+    onBarsChanged: {
+        levels = zeros(bars); peaksEnv = zeros(bars); holdT = zeros(bars);
+        pkLevels = zeros(bars); pkHold = zeros(bars);
+        latchState = new Array(bars).fill(false);
+        latchLast = zeros(bars);
+        rawFrame = zeros(bars);
+        // cava was configured with the old bar count — respawn with the new one
+        if (booted) {
+            cavaProc.running = false
+            respawn.stop()
+            respawn.start()
+        }
+    }
+
+    // ---- persisted options (right-click menu; ~/.config/swango-meters/) ----
+    property string instanceId: "default"
+    readonly property string settingsPath: Quickshell.env("HOME") + "/.config/swango-meters/cava.json"
+
+    function loadSettings(text) {
+        try {
+            const o = JSON.parse(text);
+            if (o[instanceId] === undefined) return;
+            const s = o[instanceId];
+            if (s.themeMode !== undefined) themeMode = s.themeMode;
+            if (s.cells !== undefined) cells = s.cells;
+            if (s.colorMode !== undefined) colorMode = s.colorMode;
+            if (s.pixelSize !== undefined) pixelSize = s.pixelSize;
+        } catch (e) {}
+    }
+
+    function saveSetting(key, value) {
+        const task = "python3 - \"$f\" '" + instanceId + "' '" + key + "' '" + JSON.stringify(value) + "' <<'PYEOF'\n" +
+            "import json, sys\n" +
+            "path, iid, key, raw = sys.argv[1:5]\n" +
+            "try: db = json.load(open(path))\n" +
+            "except Exception: db = {}\n" +
+            "db.setdefault(iid, {})[key] = json.loads(raw)\n" +
+            "import os; os.makedirs(os.path.dirname(path), exist_ok=True)\n" +
+            "json.dump(db, open(path, 'w'))\n" +
+            "PYEOF";
+        settingsWriter.command = ["bash", "-c", "f=" + JSON.stringify(settingsPath) + "; " + task];
+        settingsWriter.running = true;
+    }
 
     // ---- gradient (8 steps: green -> yellow -> orange -> red; themeMode: accent) ----
     readonly property var gradStops: [[0,255,0],[255,255,0],[255,165,0],[255,0,0]]
@@ -94,6 +140,22 @@ Item {
         rawFrame = zeros(bars);
         envPrev = nowSec(); pkPrev = nowSec();
         checkPlaying();
+        settingsLoader.reload();
+        booted = true;
+    }
+
+    function checkPlaying() { checkProc.running = true; }
+
+    property var settingsLoader: FileView {
+        path: root.settingsPath
+        watchChanges: false
+        onLoaded: root.loadSettings(text())
+        onLoadFailed: {}
+    }
+
+    property var settingsWriter: Process {
+        command: ["true"]
+        running: false
     }
 
     // ---- BarEnvelope.update (verbatim port) ----
@@ -310,7 +372,6 @@ Item {
         running: true
     }
 
-    function checkPlaying() { checkProc.running = true; }
 
     Process {
         id: checkProc
@@ -344,6 +405,35 @@ Item {
     // ---- visuals ----
     implicitHeight: cellRow.implicitHeight
     implicitWidth: cellRow.implicitWidth
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        cursorShape: Qt.ArrowCursor
+        onClicked: function(mouse) {
+            optionsMenu.anchorWidget = root
+            optionsMenu.openMenu()
+        }
+    }
+
+    CavaOptionsMenu {
+        id: optionsMenu
+        title: "Cava Meter"
+        items: [
+            { label: "Match theme", type: "bool",
+              get: () => root.themeMode,
+              set: v => { root.themeMode = v; root.saveSetting("themeMode", v) } },
+            { label: "Cells", type: "num", min: 8, max: 48, step: 2, suffix: "",
+              get: () => root.cells,
+              set: v => { root.cells = v; root.saveSetting("cells", v) } },
+            { label: "Size", type: "num", min: 10, max: 24, step: 1, suffix: "px",
+              get: () => root.pixelSize,
+              set: v => { root.pixelSize = v; root.saveSetting("pixelSize", v) } },
+            { label: "Color mode", type: "cycle", values: ["bar", "peak", "max"],
+              get: () => root.colorMode,
+              set: v => { root.colorMode = v; root.saveSetting("colorMode", v) } }
+        ]
+    }
 
     Row {
         id: cellRow
