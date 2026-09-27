@@ -75,6 +75,19 @@ def estimate_period(edges):
     return float(np.median(diffs))
 
 
+def ema_smooth(arr, alpha):
+    """Render-side smoothing from silly.py series_to_y (stateless per-frame)."""
+    a = clamp(alpha, 0.0, 0.99)
+    if a <= 0:
+        return arr
+    out = np.empty_like(arr)
+    acc = 0.0
+    for i, v in enumerate(arr):
+        acc = a * acc + (1.0 - a) * v
+        out[i] = acc
+    return out
+
+
 class Scope:
     def __init__(self, args):
         self.rate = args.rate
@@ -87,6 +100,8 @@ class Scope:
         self.pretrig = args.pretrig
         self.running_period = 0.0
         self.invert = args.invert
+        self.crosstalk = args.crosstalk
+        self.ema = args.ema
 
         # Ring buffer (~0.5 seconds)
         self.ring_size = args.rate // 2
@@ -128,12 +143,16 @@ class Scope:
         n_need = min(self.ring_filled, self.ring_size)
         L_all, R_all = self.get_latest(n_need)
         if len(L_all) < 32:
-            return None, None, {"trig": False, "freq": 0, "period": 0}
+            return None, None, {"trig": False, "freq": 0, "period": 0, "peak": 0, "win_ms": 0}
+
+        # Crosstalk cancellation (from silly.py: R -= L * factor)
+        if self.crosstalk != 0.0:
+            R_all = R_all - (L_all * self.crosstalk)
 
         # Apply gain and invert
         sign = -1.0 if self.invert else 1.0
-        L_all = L_all * self.gain * sign
-        R_all = R_all * self.gain * sign
+        L_all = np.clip(L_all * self.gain * sign, -1, 1)
+        R_all = np.clip(R_all * self.gain * sign, -1, 1)
 
         # Trigger reference channel
         if self.trigger_channel == "L":
@@ -153,7 +172,11 @@ class Scope:
             R_out = R_all[-n_show:]
             L_disp = self._resample(L_out, out_width)
             R_disp = self._resample(R_out, out_width)
-            return L_disp, R_disp, {"trig": False, "freq": 0, "period": 0}
+            L_disp = ema_smooth(L_disp, self.ema)
+            R_disp = ema_smooth(R_disp, self.ema)
+            peak = float(np.max(np.maximum(np.abs(L_disp), np.abs(R_disp)))) if L_disp.size else 0.0
+            win_ms = n_show / self.rate * 1000.0
+            return L_disp, R_disp, {"trig": False, "freq": 0, "period": 0, "peak": peak, "win_ms": win_ms}
 
         idx = edges[-1]
         period = estimate_period(edges)
@@ -190,7 +213,7 @@ class Scope:
                 end_f = min(len(ref) - 1, start_f + seg_len)
 
             if start_f >= end_f:
-                return None, None, {"trig": False, "freq": freq, "period": self.running_period}
+                return None, None, {"trig": False, "freq": freq, "period": self.running_period, "peak": 0, "win_ms": 0}
 
             out_len = int(max(1, round(end_f - start_f)))
             x_orig = np.arange(len(ref))
@@ -211,8 +234,12 @@ class Scope:
         # Resample to display width
         L_disp = self._resample(L_win, out_width)
         R_disp = self._resample(R_win, out_width)
+        L_disp = ema_smooth(L_disp, self.ema)
+        R_disp = ema_smooth(R_disp, self.ema)
 
-        return L_disp, R_disp, {"trig": True, "freq": freq, "period": self.running_period}
+        peak = float(np.max(np.maximum(np.abs(L_disp), np.abs(R_disp)))) if L_disp.size else 0.0
+        win_ms = (end_f - start_f) / self.rate * 1000.0
+        return L_disp, R_disp, {"trig": True, "freq": freq, "period": self.running_period, "peak": peak, "win_ms": win_ms}
 
     def _resample(self, arr, width):
         """Resample to exactly `width` points, with min/max preservation."""
@@ -240,6 +267,8 @@ def main():
     p.add_argument("--cycles", type=float, default=2.0)
     p.add_argument("--pretrig", type=float, default=0.15)
     p.add_argument("--invert", action="store_true")
+    p.add_argument("--crosstalk", type=float, default=0.0, help="R -= L * factor (0.0=off, ~0.05 subtle)")
+    p.add_argument("--ema", type=float, default=0.0, help="Trace EMA smoothing 0.0-0.99")
     p.add_argument("--fps", type=float, default=30)
     args = p.parse_args()
 
@@ -273,6 +302,8 @@ def main():
                     "r": [round(float(v), 4) for v in np.clip(R, -1, 1)],
                     "trig": info["trig"],
                     "freq": round(info["freq"], 1),
+                    "peak": round(info.get("peak", 0.0), 3),
+                    "win_ms": round(info.get("win_ms", 0.0), 1),
                 }
                 print(json.dumps(out), flush=True)
 
