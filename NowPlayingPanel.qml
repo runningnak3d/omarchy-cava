@@ -104,13 +104,14 @@ PopupWindow {
     function openPanel() {
         leaveTimer.stop()
         visible = true
-        console.log("NPP openPlayer:", activePlayer ? activePlayer.identity || activePlayer.desktopEntry || "?" : "null")
+        // Initialize position immediately — don't wait for the first Timer tick
         if (activePlayer) {
-            console.log("  positionSupported:", activePlayer.positionSupported)
-            console.log("  lengthSupported:", activePlayer.lengthSupported)
-            console.log("  position:", activePlayer.position)
-            console.log("  length:", activePlayer.length)
-            console.log("  canSeek:", activePlayer.canSeek)
+            const pos = activePlayer.position
+            if (isFinite(pos) && pos >= 0) {
+                lastKnownPosition = pos
+                trackedPosition = pos
+                lastPositionTime = Date.now()
+            }
         }
     }
 
