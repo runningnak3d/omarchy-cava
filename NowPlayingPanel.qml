@@ -260,8 +260,7 @@ PopupWindow {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: if (panel.activePlayer && panel.activePlayer.canGoPrevious) panel.activePlayer.togglePlayer()
-                        // Note: Mpris player has .Previous() / .Next() / .PlayPause()
+                        onClicked: if (panel.activePlayer && panel.activePlayer.canGoPrevious) panel.activePlayer.previous()
                     }
                 }
 
@@ -270,16 +269,13 @@ PopupWindow {
                     text: panel.isPlaying ? "󰏤" : "󰐊"
                     color: Color.popups.text
                     font.family: Style.font.family
-                    font.pixelSize: Math.round(Style.font.title * 1.3)
+                    font.pixelSize: Style.font.title
                     opacity: panel.activePlayer && (panel.activePlayer.canTogglePlaying || panel.activePlayer.canPlay || panel.activePlayer.canPause) ? 1.0 : 0.4
 
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: if (panel.activePlayer) {
-                            if (panel.isPlaying) panel.activePlayer.Pause()
-                            else panel.activePlayer.Play()
-                        }
+                        onClicked: if (panel.activePlayer) panel.activePlayer.togglePlaying()
                     }
                 }
 
@@ -294,7 +290,7 @@ PopupWindow {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: if (panel.activePlayer && panel.activePlayer.canGoNext) panel.activePlayer.Next()
+                        onClicked: if (panel.activePlayer && panel.activePlayer.canGoNext) panel.activePlayer.next()
                     }
                 }
             }
