@@ -46,6 +46,21 @@ QtObject {
         return (title || "").replace(/\s*feat\.?\s+.*$/i, "").trim()
     }
 
+    // Strip YouTube suffixes: "(Official Video)", "[HD]", "(Lyrics)", etc.
+    function stripYouTubeSuffixes(title) {
+        let t = (title || "").trim()
+        let changed = true
+        while (changed) {
+            changed = false
+            const m = t.match(/[\s]*[\(\[][^)\]]*(?:video|lyric|audio|official|HD|4K|MV|remaster|visualizer)[^)\]]*[\)\]]\s*$/i)
+            if (m) {
+                t = t.substring(0, m.index).trim()
+                changed = true
+            }
+        }
+        return t
+    }
+
     function fetch(artist, title, album) {
         const key = trackKey(artist, title, album)
         if (key === currentKey) return
@@ -69,7 +84,7 @@ QtObject {
         const cleanT = cleanTitle(artist, title)
         console.log("LYRICS pass 1: artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(stripFeat(cleanT)))
 
-        fetchFromLrclib(artist, stripFeat(cleanT), album, key, function(success) {
+        fetchFromLrclib(artist, stripYouTubeSuffixes(stripFeat(cleanT)), album, key, function(success) {
             if (success) return
 
             // Pass 2: try extracting the real artist from the title
@@ -78,7 +93,7 @@ QtObject {
             if (embeddedArtist && embeddedArtist.toLowerCase() !== (artist || "").toLowerCase()) {
                 const cleanT2 = cleanTitle(embeddedArtist, title)
                 console.log("LYRICS pass 2: artist=" + JSON.stringify(embeddedArtist) + " title=" + JSON.stringify(stripFeat(cleanT2)))
-                fetchFromLrclib(embeddedArtist, stripFeat(cleanT2), album, key, null)
+                fetchFromLrclib(embeddedArtist, stripYouTubeSuffixes(stripFeat(cleanT2)), album, key, null)
             } else {
                 notFound = true
                 fetchFailed("Not found")
