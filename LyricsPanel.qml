@@ -812,20 +812,22 @@ PopupWindow {
                         onClicked: panel.syncOffset += 0.5
                     }
                 }
+            }
 
-                Text {
-                    text: "reset"
-                    color: Qt.darker(Color.muted, 1.2)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                    anchors.baseline: syncMinus.baseline
-                    visible: panel.syncOffset !== 0
+            // Reset on its own line below +/- (no accidental clicks)
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "reset"
+                color: Qt.darker(Color.muted, 1.2)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                visible: panel.syncOffset !== 0
+                topPadding: Style.space(2)
 
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: panel.syncOffset = 0
-                    }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: panel.syncOffset = 0
                 }
             }
 
