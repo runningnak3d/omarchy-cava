@@ -52,7 +52,7 @@ QtObject {
         let changed = true
         while (changed) {
             changed = false
-            const m = t.match(/[\s]*[\(\[][^)\]]*(?:video|lyric|audio|official|HD|4K|MV|remaster|visualizer)[^)\]]*[\)\]]\s*$/i)
+            const m = t.match(/[\s]*[\(\[][^)\]]*(?:video|lyric|audio|official|HD|4K|MV|remaster|visualizer|live|remix|edit|acoustic|version)[^)\]]*[\)\]]\s*$/i)
             if (m) {
                 t = t.substring(0, m.index).trim()
                 changed = true
