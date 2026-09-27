@@ -240,7 +240,7 @@ PopupWindow {
                             running: titleText.needsScroll
                             loops: Animation.Infinite
 
-                            PauseAnimation { duration: 2200 }
+                            PauseAnimation { duration: 2325 }
                             NumberAnimation {
                                 target: titleText
                                 property: "x"
