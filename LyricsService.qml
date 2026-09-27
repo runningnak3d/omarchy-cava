@@ -8,6 +8,9 @@ QtObject {
 
     // Cache: key "artist|title|album" -> parsed result
     property var cache: ({})
+    
+    // Per-track sync offsets (seconds), keyed the same as the lyrics cache
+    property var offsetCache: ({})
 
     // Current fetch state
     property string currentKey: ""
@@ -23,6 +26,16 @@ QtObject {
 
     function trackKey(artist, title, album) {
         return (artist || "") + "|" + (title || "") + "|" + (album || "")
+    }
+
+    function getSyncOffset(key) {
+        return offsetCache[key] !== undefined ? offsetCache[key] : 0
+    }
+
+    function setSyncOffset(key, value) {
+        if (isFinite(value)) {
+            offsetCache[key] = value
+        }
     }
 
     // Clean Firefox/Chrome-style titles: "Artist - Track" -> "Track"

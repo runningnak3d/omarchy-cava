@@ -41,9 +41,15 @@ PopupWindow {
     property real lastPositionTime: 0
 
     // User-adjustable sync offset (seconds). Positive = highlight earlier,
-    // negative = highlight later. Handles YouTube intros, live versions,
-    // remasters — anything that shifts timing vs the LRC file.
+    // negative = highlight later. Persists per-track in the service's cache.
     property real syncOffset: 0
+    onSyncOffsetChanged: {
+        if (lyricsService && activePlayer) {
+            lyricsService.setSyncOffset(
+                lyricsService.trackKey(activePlayer.trackArtist || "", activePlayer.trackTitle || "", activePlayer.trackAlbum || ""),
+                syncOffset)
+        }
+    }
 
     readonly property int activeLine: lyricsService
         ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition + syncOffset)
@@ -63,6 +69,9 @@ PopupWindow {
 
         if (service && player) {
             service.fetch(player.trackArtist || "", player.trackTitle || "", player.trackAlbum || "")
+            // Restore per-track sync offset
+            syncOffset = service.getSyncOffset(
+                service.trackKey(player.trackArtist || "", player.trackTitle || "", player.trackAlbum || ""))
         }
     }
 
@@ -92,10 +101,15 @@ PopupWindow {
         }
         function onTrackTitleChanged() {
             if (panel.lyricsService && panel.activePlayer) {
+                const key = panel.lyricsService.trackKey(
+                    panel.activePlayer.trackArtist || "",
+                    panel.activePlayer.trackTitle || "",
+                    panel.activePlayer.trackAlbum || "")
                 panel.lyricsService.fetch(
                     panel.activePlayer.trackArtist || "",
                     panel.activePlayer.trackTitle || "",
                     panel.activePlayer.trackAlbum || "")
+                panel.syncOffset = panel.lyricsService.getSyncOffset(key)
             }
         }
     }
