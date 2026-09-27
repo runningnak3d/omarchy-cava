@@ -244,7 +244,8 @@ def main():
     args = p.parse_args()
 
     scope = Scope(args)
-    proc = spawn_capture(args.device, args.rate)
+    target = default_monitor_target() if args.device in ("", "auto") else args.device
+    proc = spawn_capture(target, args.rate)
     if proc is None:
         print(json.dumps({"error": "parec not found"}), flush=True)
         return 1
