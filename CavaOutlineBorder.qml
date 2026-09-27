@@ -47,25 +47,41 @@ Item {
             const outerR = Math.max(0, root.radius)
             const innerR = Math.max(0, root.radius - w)
 
-            // Outer rounded rect, clockwise
+            // Outer rounded rect clockwise, inner rounded rect
+            // counterclockwise: opposite winding + nonzero fill rule
+            // punches the interior (the shell's BorderOverlay technique —
+            // QML Canvas evenodd proved unreliable here).
             ctx.beginPath()
-            rr(ctx, 0, 0, width, height, outerR)
-            // Inner rounded rect (punch-out), same direction + evenodd fill
-            rr(ctx, w, w, width - 2 * w, height - 2 * w, innerR)
-            ctx.fill("evenodd")
+            rr(ctx, 0, 0, width, height, outerR, false)
+            rr(ctx, w, w, width - 2 * w, height - 2 * w, innerR, true)
+            ctx.fill()
         }
 
-        function rr(c, x, y, w, h, r) {
+        function rr(c, x, y, w, h, r, reverse) {
             r = Math.min(r, w / 2, h / 2)
-            c.moveTo(x + r, y)
-            c.lineTo(x + w - r, y)
-            c.arcTo(x + w, y, x + w, y + r, r)
-            c.lineTo(x + w, y + h - r)
-            c.arcTo(x + w, y + h, x + w - r, y + h, r)
-            c.lineTo(x + r, y + h)
-            c.arcTo(x, y + h, x, y + h - r, r)
-            c.lineTo(x, y + r)
-            c.arcTo(x, y, x + r, y, r)
+            if (reverse) {
+                // counterclockwise
+                c.moveTo(x + r, y)
+                c.lineTo(x, y + r)
+                c.arcTo(x, y, x + r, y, r)
+                c.lineTo(x, y + h - r)
+                c.arcTo(x, y + h, x + r, y + h, r)
+                c.lineTo(x + w - r, y + h)
+                c.arcTo(x + w, y + h, x + w, y + h - r, r)
+                c.lineTo(x + w, y + r)
+                c.arcTo(x + w, y, x + w - r, y, r)
+            } else {
+                // clockwise
+                c.moveTo(x + r, y)
+                c.lineTo(x + w - r, y)
+                c.arcTo(x + w, y, x + w, y + r, r)
+                c.lineTo(x + w, y + h - r)
+                c.arcTo(x + w, y + h, x + w - r, y + h, r)
+                c.lineTo(x + r, y + h)
+                c.arcTo(x, y + h, x, y + h - r, r)
+                c.lineTo(x, y + r)
+                c.arcTo(x, y, x + r, y, r)
+            }
             c.closePath()
         }
     }
