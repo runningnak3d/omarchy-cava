@@ -101,6 +101,9 @@ PopupWindow {
     // Shared lyrics service
     property var lyricsService: LyricsService {}
 
+    // Emitted when cover art is clicked — CavaMeter opens LyricsPanel
+    signal coverArtClicked()
+
     function openPanel() {
         leaveTimer.stop()
         visible = true
@@ -253,7 +256,8 @@ PopupWindow {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            lyricsPanel.openPanel(panel.activePlayer, panel.lyricsService)
+                            // Emit signal — CavaMeter opens the sibling LyricsPanel
+                            panel.coverArtClicked()
                         }
                     }
 
@@ -465,9 +469,5 @@ PopupWindow {
         }
     }
 
-    LyricsPanel {
-        id: lyricsPanel
-        anchorWidget: panel.anchorWidget
-        barPosition: panel.barPosition
-    }
+    // LyricsPanel moved to CavaMeter as a sibling for stacking support
 }

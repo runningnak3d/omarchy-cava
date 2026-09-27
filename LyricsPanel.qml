@@ -17,6 +17,7 @@ PopupWindow {
 
     property var anchorWidget: null
     property string barPosition: "bottom"
+    property real stackOffset: 0  // set by parent when stacking with other panels
     property int margin: 6
 
     // Lyrics service (shared instance from NowPlayingPanel)
@@ -33,7 +34,6 @@ PopupWindow {
     implicitHeight: Style.space(480)
     color: "transparent"
 
-    property bool pointerEntered: false
 
     // Interpolated position (shared timer with NowPlayingPanel pattern)
     property real trackedPosition: 0
@@ -132,7 +132,6 @@ PopupWindow {
     function openPanel(player, service) {
         activePlayer = player
         lyricsService = service
-        leaveTimer.stop()
         visible = true
 
         if (player && player.positionSupported) {
@@ -152,16 +151,6 @@ PopupWindow {
     function closePanel(reason) {
         if (reason) console.log("LYRICSPANEL close:", reason)
         visible = false
-        leaveTimer.stop()
-        pointerEntered = false
-    }
-
-    // Dismissal: pointer must have entered, then left
-    Timer {
-        id: leaveTimer
-        interval: 600
-        repeat: false
-        onTriggered: panel.closePanel("leave")
     }
 
     // Position tracking
@@ -261,7 +250,7 @@ PopupWindow {
                 point.x = Math.max(panel.margin, Math.min(point.x, panel.anchorWindow.width - w - panel.margin))
             else
                 point.y = Math.max(panel.margin, Math.min(point.y, panel.anchorWindow.height - h - panel.margin))
-            panelAnchor.rect.x = Math.round(point.x)
+            panelAnchor.rect.x = Math.round(point.x + (stackOffset || 0))
             panelAnchor.rect.y = Math.round(point.y)
         }
     }
@@ -302,15 +291,6 @@ PopupWindow {
             colors: panel.outlineColors
             gradientAngle: panel.outlineAngle
             radius: Style.cornerRadius
-        }
-
-        HoverHandler {
-            id: panelHover
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onHoveredChanged: {
-                if (hovered) { panel.pointerEntered = true; leaveTimer.stop() }
-                else if (panel.pointerEntered && panel.visible) leaveTimer.restart()
-            }
         }
 
         // Main layout: anchored sections (header top, content middle, controls bottom)
@@ -360,7 +340,7 @@ PopupWindow {
                     font.pixelSize: Style.font.caption
                 }
 
-                Item { width: parent.width - statusText.implicitWidth - modeToggle.implicitWidth - Style.space(16); height: 1 }
+                Item { width: parent.width - statusText.implicitWidth - modeToggle.implicitWidth - closeBtn.implicitWidth - Style.space(24); height: 1 }
 
                 Text {
                     id: modeToggle
@@ -377,6 +357,24 @@ PopupWindow {
                             panel.karaokeMode = !panel.karaokeMode
                             console.log("KARAOKE mode:", panel.karaokeMode)
                         }
+                    }
+                }
+
+                // Close button (×)
+                Text {
+                    id: closeBtn
+                    text: "×"
+                    color: closeHover.containsMouse ? Color.accent : Qt.darker(Color.muted, 1.0)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.subtitle
+                    font.bold: true
+
+                    MouseArea {
+                        id: closeHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.closePanel("close-btn")
                     }
                 }
             }

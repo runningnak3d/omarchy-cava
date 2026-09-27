@@ -13,6 +13,7 @@ PopupWindow {
 
     property var anchorWidget: null
     property string barPosition: "bottom"
+    property real stackOffset: 0  // set by parent when stacking with other panels
     property int margin: 6
 
     // Scope state
@@ -39,10 +40,8 @@ PopupWindow {
     implicitHeight: Style.space(360)
     color: "transparent"
 
-    property bool pointerEntered: false
 
     function openPanel() {
-        leaveTimer.stop()
         visible = true
         scopeProc.running = true
     }
@@ -50,16 +49,7 @@ PopupWindow {
     function closePanel(reason) {
         if (reason) console.log("SCOPE close:", reason)
         visible = false
-        leaveTimer.stop()
         scopeProc.running = false
-        pointerEntered = false
-    }
-
-    Timer {
-        id: leaveTimer
-        interval: 700
-        repeat: false
-        onTriggered: panel.closePanel("leave")
     }
 
     readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
@@ -83,7 +73,7 @@ PopupWindow {
             if (panel.barPosition === "bottom") localY = -h - panel.margin
             const point = panel.anchorWindow.contentItem.mapFromItem(target, localX, localY)
             point.x = Math.max(panel.margin, Math.min(point.x, panel.anchorWindow.width - w - panel.margin))
-            panelAnchor.rect.x = Math.round(point.x)
+            panelAnchor.rect.x = Math.round(point.x + (stackOffset || 0))
             panelAnchor.rect.y = Math.round(point.y)
         }
     }
@@ -158,15 +148,6 @@ PopupWindow {
             radius: Style.cornerRadius
         }
 
-        HoverHandler {
-            id: panelHover
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onHoveredChanged: {
-                if (hovered) { panel.pointerEntered = true; leaveTimer.stop() }
-                else if (panel.pointerEntered && panel.visible) leaveTimer.restart()
-            }
-        }
-
         // Scroll wheel: gain
         WheelHandler {
             onWheel: function(wheel) {
@@ -208,7 +189,7 @@ PopupWindow {
                     font.pixelSize: Style.font.caption
                 }
 
-                Item { width: parent.width - lockLabel.implicitWidth - gainLabel.implicitWidth - trigLabel.implicitWidth - freqLabel.implicitWidth - Style.space(24); height: 1 }
+                Item { width: parent.width - lockLabel.implicitWidth - gainLabel.implicitWidth - trigLabel.implicitWidth - freqLabel.implicitWidth - scopeClose.implicitWidth - Style.space(28); height: 1 }
 
                 Text {
                     id: gainLabel
@@ -233,6 +214,24 @@ PopupWindow {
                             panel.lockMode = !panel.lockMode
                             parent.parent.parent.parent.restartScope()
                         }
+                    }
+                }
+
+                // Close button (×)
+                Text {
+                    id: scopeClose
+                    text: "×"
+                    color: scopeCloseHover.containsMouse ? Color.accent : Qt.darker(Color.muted, 1.0)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.subtitle
+                    font.bold: true
+
+                    MouseArea {
+                        id: scopeCloseHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.closePanel("close-btn")
                     }
                 }
             }

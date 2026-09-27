@@ -455,11 +455,27 @@ Item {
     NowPlayingPanel {
         id: nowPlaying
         barPosition: "bottom"
+        onCoverArtClicked: {
+            if (!lyricsPanel.visible) {
+                lyricsPanel.openPanel(nowPlaying.activePlayer, nowPlaying.lyricsService)
+            }
+        }
+    }
+
+    LyricsPanel {
+        id: lyricsPanel
+        barPosition: "bottom"
+        anchorWidget: root
+        // Stack: shift left if scope is also open
+        stackOffset: scopePanel.visible ? -(scopePanel.implicitWidth + 8) : 0
     }
 
     ScopePanel {
         id: scopePanel
         barPosition: "bottom"
+        anchorWidget: root
+        // Stack: shift right if lyrics are also open
+        stackOffset: lyricsPanel.visible ? (lyricsPanel.implicitWidth + 8) : 0
     }
 
     CavaOptionsMenu {
