@@ -275,14 +275,72 @@ PopupWindow {
 
                     delegate: Rectangle {
                         width: lyricsView.width
-                        height: lyricText.implicitHeight + Style.space(6)
+                        height: modelData.text.trim().length === 0 && index === panel.activeLine
+                            ? countdownRow.implicitHeight + Style.space(8)
+                            : lyricText.implicitHeight + Style.space(6)
                         color: mouseArea.containsMouse
                             ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.06)
                             : "transparent"
                         radius: Style.cornerRadius > 0 ? Style.space(4) : 0
 
+                        // Countdown for instrumental gaps (empty LRC lines)
+                        // Shows "♪ [next lyric] — X.Xs" when active
+                        Column {
+                            id: countdownRow
+                            visible: modelData.text.trim().length === 0 && index === panel.activeLine
+                            anchors.centerIn: parent
+                            spacing: Style.space(2)
+
+                            // Next lyric text (dimmed preview)
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: {
+                                    const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
+                                    for (let i = index + 1; i < lines.length; i++) {
+                                        if (lines[i].text.trim().length > 0) return lines[i].text
+                                    }
+                                    return ""
+                                }
+                                color: Qt.darker(Color.accent, 1.3)
+                                font.family: Style.font.family
+                                font.pixelSize: Style.font.body
+                                font.italic: true
+                                opacity: 0.7
+                                elide: Text.ElideRight
+                                width: lyricsView.width - Style.space(24)
+                                horizontalAlignment: Text.AlignHCenter
+                                textFormat: Text.PlainText
+                                visible: text !== ""
+                            }
+
+                            // Seconds countdown
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: {
+                                    const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
+                                    for (let i = index + 1; i < lines.length; i++) {
+                                        if (lines[i].text.trim().length > 0) {
+                                            const remaining = lines[i].time - (panel.trackedPosition + panel.syncOffset)
+                                            if (remaining > 0 && isFinite(remaining)) {
+                                                return "♪ " + remaining.toFixed(1) + "s"
+                                            }
+                                            return "♪"
+                                        }
+                                    }
+                                    return "♪"
+                                }
+                                color: Color.accent
+                                font.family: Style.font.family
+                                font.pixelSize: Style.font.subtitle
+                                font.bold: true
+                                opacity: 0.8
+                            }
+                        }
+
+                        // Normal lyric line
                         Text {
                             id: lyricText
+                            visible: modelData.text.trim().length > 0
                             text: modelData.text
                             color: index === panel.activeLine
                                 ? Color.accent
