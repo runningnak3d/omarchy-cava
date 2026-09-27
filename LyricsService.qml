@@ -52,8 +52,24 @@ QtObject {
         let changed = true
         while (changed) {
             changed = false
-            const m = t.match(/[\s]*[\(\[][^)\]]*(?:video|lyric|audio|official|HD|4K|MV|remaster|visualizer|live|remix|edit|acoustic|version)[^)\]]*[\)\]]\s*$/i)
+            const m = t.match(/[\s]*[\(\[][^)\]]*(?:video|lyric|audio|official|HD|4K|MV|remaster|visualizer|live|remix|edit|acoustic|version|anniversary|remastered|expanded|deluxe|special|collector|edition)[^)\]]*[\)\]]\s*$/i)
             if (m) {
+                t = t.substring(0, m.index).trim()
+                changed = true
+            }
+        }
+        return t
+    }
+
+    // Nuclear option: strip ALL trailing bracketed/parenthetical groups.
+    // YouTube annotations are almost never part of the actual song title.
+    function stripAllTrailingBrackets(title) {
+        let t = (title || "").trim()
+        let changed = true
+        while (changed) {
+            changed = false
+            const m = t.match(/[\s]*[\(\[][^)\]]*[\)\]]\s*$/)
+            if (m && m.index > 0) {
                 t = t.substring(0, m.index).trim()
                 changed = true
             }
@@ -82,23 +98,35 @@ QtObject {
         synced = false
 
         const cleanT = cleanTitle(artist, title)
-        console.log("LYRICS pass 1: artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(stripFeat(cleanT)))
+        const pass1Title = stripYouTubeSuffixes(stripFeat(cleanT))
+        console.log("LYRICS pass 1: artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(pass1Title))
 
-        fetchFromLrclib(artist, stripYouTubeSuffixes(stripFeat(cleanT)), album, key, function(success) {
-            if (success) return
-
-            // Pass 2: try extracting the real artist from the title
-            // (YouTube sets MPRIS artist to the channel name)
+        fetchFromLrclib(artist, pass1Title, album, key, function() {
+            // Pass 2: extract real artist from title (YouTube channel-name issue)
             const embeddedArtist = extractArtistFromTitle(title)
             if (embeddedArtist && embeddedArtist.toLowerCase() !== (artist || "").toLowerCase()) {
                 const cleanT2 = cleanTitle(embeddedArtist, title)
-                console.log("LYRICS pass 2: artist=" + JSON.stringify(embeddedArtist) + " title=" + JSON.stringify(stripFeat(cleanT2)))
-                fetchFromLrclib(embeddedArtist, stripYouTubeSuffixes(stripFeat(cleanT2)), album, key, null)
+                const pass2Title = stripYouTubeSuffixes(stripFeat(cleanT2))
+                console.log("LYRICS pass 2: artist=" + JSON.stringify(embeddedArtist) + " title=" + JSON.stringify(pass2Title))
+                fetchFromLrclib(embeddedArtist, pass2Title, album, key, function() {
+                    tryNuclear()
+                })
+            } else {
+                tryNuclear()
+            }
+        })
+
+        function tryNuclear() {
+            // Pass 3: strip ALL trailing brackets (catches [45th Anniversary] etc.)
+            const nuclearTitle = stripAllTrailingBrackets(stripFeat(cleanT))
+            if (nuclearTitle !== pass1Title && nuclearTitle.length > 0) {
+                console.log("LYRICS pass 3 (nuclear): artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(nuclearTitle))
+                fetchFromLrclib(artist, nuclearTitle, album, key, null)
             } else {
                 notFound = true
                 fetchFailed("Not found")
             }
-        })
+        }
     }
 
     function fetchFromLrclib(artist, title, album, cacheKey, onFailure) {
@@ -129,12 +157,10 @@ QtObject {
                     errorMessage = "Parse error: " + e
                     fetchFailed(errorMessage)
                 }
-            } else if (xhr.status === 404 && onFailure) {
+            } else if (onFailure) {
                 onFailure(false)
-            } else if (xhr.status === 404) {
-                notFound = true
-                fetchFailed("Not found")
             } else {
+                notFound = true
                 errorMessage = "HTTP " + xhr.status
                 fetchFailed(errorMessage)
             }
