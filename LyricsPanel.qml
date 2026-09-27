@@ -326,7 +326,7 @@ PopupWindow {
 
                 // Karaoke / Lyrics mode toggle — just the emoji, clickable
                 Text {
-                    text: panel.karaokeMode ? "🎤" : "☰"
+                    text: panel.karaokeMode ? "LYRICS" : "KARAOKE"
                     color: panel.karaokeMode ? Color.accent : Qt.darker(Color.muted, 1.2)
                     font.family: Style.font.family
                     font.pixelSize: Style.font.subtitle
@@ -397,11 +397,11 @@ PopupWindow {
                     anchors.fill: parent
                     spacing: Style.space(12)
 
-                    Item { width: 1; height: parent.height / 2 - karaokeText.height / 2 - Style.space(20) }
+                    // Vertical centering spacer
+                    Item { width: 1; height: Math.max(0, (parent.height - karaokeText.implicitHeight - karaokeHint.implicitHeight - Style.space(24)) / 2) }
 
                     Text {
                         id: karaokeText
-                        anchors.horizontalCenter: parent.horizontalCenter
                         text: {
                             const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
                             if (panel.activeLine >= 0 && panel.activeLine < lines.length) {
@@ -415,19 +415,20 @@ PopupWindow {
                         font.family: Style.font.family
                         font.pixelSize: Math.round(Style.space(16))
                         font.bold: true
-                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                        width: parent.width - Style.space(24)
+                        wrapMode: Text.WordWrap
+                        width: parent.width - Style.space(32)
                         horizontalAlignment: Text.AlignHCenter
                         textFormat: Text.PlainText
                     }
 
                     Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        id: karaokeHint
                         visible: panel.gapRemaining > 0
                         text: "in " + panel.gapRemaining.toFixed(1) + "s"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
+                        anchors.horizontalCenter: parent.horizontalCenter
                     }
                 }
 
