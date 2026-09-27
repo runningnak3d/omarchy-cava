@@ -102,6 +102,21 @@ class Scope:
         self.invert = args.invert
         self.crosstalk = args.crosstalk
         self.ema = args.ema
+        self.display = args.display
+        self.strobe_hz = args.strobe_hz
+
+        # AGC (test6.py defaults; actually wired here)
+        self.agc = args.agc
+        self.agc_target = 0.50
+        self.agc_attack = 0.150
+        self.agc_release = 0.750
+        self.agc_min = 0.25
+        self.agc_max = 8.0
+        self.agc_gate = 0.02
+        self.agc_rms_frames = max(2, int(args.rate * 0.100))
+        self.agc_gain = 1.0
+        self.rms_hist = np.zeros(self.agc_rms_frames, dtype=np.float32)
+        self.rms_idx = 0
 
         # Ring buffer (~0.5 seconds)
         self.ring_size = args.rate // 2
@@ -113,6 +128,21 @@ class Scope:
     def push(self, stereo):
         """Add new audio frames to the ring buffer."""
         left, right = stereo[:, 0], stereo[:, 1]
+        # AGC: track RMS of mono mix over ~100ms window
+        if self.agc:
+            mono = 0.5 * (left + right)
+            for v in mono:
+                self.rms_hist[self.rms_idx] = v * v
+                self.rms_idx = (self.rms_idx + 1) % self.agc_rms_frames
+            rms = float(np.sqrt(np.mean(self.rms_hist)))
+            if rms > self.agc_gate:
+                target = self.agc_target / max(rms, 1e-6)
+                target = clamp(target, self.agc_min, self.agc_max)
+                alpha = self.agc_attack if target > self.agc_gain else self.agc_release
+                self.agc_gain = self.agc_gain + alpha * (target - self.agc_gain)
+            # below gate: release toward 1.0 slowly
+            else:
+                self.agc_gain += self.agc_release * (1.0 - self.agc_gain) * 0.1
         n = len(left)
         for i in range(n):
             self.ring_l[self.ring_idx] = left[i]
@@ -149,10 +179,11 @@ class Scope:
         if self.crosstalk != 0.0:
             R_all = R_all - (L_all * self.crosstalk)
 
-        # Apply gain and invert
+        # Apply gain (manual × AGC) and invert
+        eff_gain = self.gain * (self.agc_gain if self.agc else 1.0)
         sign = -1.0 if self.invert else 1.0
-        L_all = np.clip(L_all * self.gain * sign, -1, 1)
-        R_all = np.clip(R_all * self.gain * sign, -1, 1)
+        L_all = np.clip(L_all * eff_gain * sign, -1, 1)
+        R_all = np.clip(R_all * eff_gain * sign, -1, 1)
 
         # Trigger reference channel
         if self.trigger_channel == "L":
@@ -269,6 +300,9 @@ def main():
     p.add_argument("--invert", action="store_true")
     p.add_argument("--crosstalk", type=float, default=0.0, help="R -= L * factor (0.0=off, ~0.05 subtle)")
     p.add_argument("--ema", type=float, default=0.0, help="Trace EMA smoothing 0.0-0.99")
+    p.add_argument("--display", choices=["rolling", "strobe", "single"], default="rolling")
+    p.add_argument("--strobe-hz", type=float, default=5.0)
+    p.add_argument("--agc", action="store_true", help="Auto gain control")
     p.add_argument("--fps", type=float, default=30)
     args = p.parse_args()
 
@@ -282,6 +316,10 @@ def main():
     frame_bytes = 2048
     period = 1.0 / max(1.0, args.fps)
     next_t = time.monotonic()
+    min_capture_dt = 1.0 / max(0.2, args.strobe_hz)
+    last_capture = 0.0
+    single_done = False
+    held = None  # (L, R, info) for strobe/single hold
 
     try:
         while True:
@@ -295,8 +333,23 @@ def main():
             stereo = stereo.reshape(frames, 2)
             scope.push(stereo)
 
-            L, R, info = scope.process(args.width)
-            if L is not None:
+            now = time.monotonic()
+            if args.display == "rolling":
+                take = True
+            elif args.display == "strobe":
+                take = (now - last_capture) >= min_capture_dt
+            else:  # single
+                take = not single_done
+
+            if take:
+                L, R, info = scope.process(args.width)
+                if L is not None:
+                    held = (L, R, info)
+                    last_capture = now
+                    single_done = True
+
+            if held is not None:
+                L, R, info = held
                 out = {
                     "l": [round(float(v), 4) for v in np.clip(L, -1, 1)],
                     "r": [round(float(v), 4) for v in np.clip(R, -1, 1)],
@@ -304,6 +357,7 @@ def main():
                     "freq": round(info["freq"], 1),
                     "peak": round(info.get("peak", 0.0), 3),
                     "win_ms": round(info.get("win_ms", 0.0), 1),
+                    "agc": round(scope.agc_gain if args.agc else 1.0, 2),
                 }
                 print(json.dumps(out), flush=True)
 

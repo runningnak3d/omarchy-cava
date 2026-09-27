@@ -4,10 +4,10 @@ import Quickshell.Io
 import qs.Commons
 import "CavaOutlineBorder.qml" as OB
 
-// Oscilloscope panel — ported from Brian Rook's silly.py "Lab Bench" edition.
-// Python (scope-capture.py) handles DSP: sub-sample Schmitt trigger, Super
-// Latch period lock, crosstalk cancel, EMA. QML Canvas handles rendering:
-// peak-tinted traces, phosphor persistence, peak-hold envelope, graticule.
+// Oscilloscope panel — ported from Brian Rook's silly.py "Lab Bench" edition
+// (test6.py canonical). Dual stacked stereo traces by default (L top, R bottom,
+// like the TUI), XY Lissajous mode, truth min/max rendering, peak tint,
+// phosphor persistence, peak-hold envelope, strobe/single capture, AGC.
 // Opens on middle-click of the cava meter.
 PopupWindow {
     id: panel
@@ -16,22 +16,31 @@ PopupWindow {
     property string barPosition: "bottom"
     property int margin: 6
 
-    // Scope state
+    // Scope state (all test6.py options)
     property real gain: 1.0
     property bool lockMode: true
-    property string trigChan: "L"          // L / R / M
-    property bool tintEnabled: true        // peak tint (green→yellow→red)
-    property bool phosEnabled: false       // phosphor persistence
-    property bool holdEnabled: false       // peak-hold envelope
-    property bool xtalkEnabled: false      // crosstalk cancel
-    property bool smoothEnabled: false     // EMA trace smoothing
-    property var waveL: []                 // normalized -1.0 to 1.0
+    property string trigChan: "L"            // L / R / M
+    property real trigLevel: 0.0
+    property real trigHyst: 0.02
+    property real cycles: 2.0
+    property bool invert: false
+    property bool tintEnabled: true          // peak tint (green→yellow→red)
+    property bool phosEnabled: false         // phosphor persistence
+    property bool holdEnabled: false         // peak-hold envelope
+    property bool xyMode: false              // XY Lissajous display
+    property bool truthMode: false           // min/max truth rendering
+    property string displayMode: "rolling"   // rolling / strobe / single
+    property bool agcEnabled: false          // auto gain control
+    property bool xtalkEnabled: false        // crosstalk cancel
+    property bool smoothEnabled: false       // EMA trace smoothing
+    property var waveL: []                   // normalized -1.0 to 1.0
     property var waveR: []
     property bool triggered: false
     property real freq: 0
     property real peak: 0
     property real winMs: 0
-    property int samples: 256
+    property real agcGain: 1.0
+    readonly property int samples: truthMode ? 512 : 256
 
     // Peak tint color state (smoothed like silly.py: 25% old + 75% new)
     property real tintR: 60
@@ -43,10 +52,8 @@ PopupWindow {
     property var outlineColors: ["#ee26a269", "#ee2ec27e"]
     property real outlineAngle: 45
 
-    readonly property color gridColor: Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.3)
-
     visible: false
-    implicitWidth: Style.space(500)
+    implicitWidth: Style.space(520)
     implicitHeight: Style.space(480)
     color: "transparent"
 
@@ -66,6 +73,30 @@ PopupWindow {
         scopeRespawn.restart()
     }
 
+    function resetView() {
+        gain = 1.0
+        trigLevel = 0.0
+        trigHyst = 0.02
+        cycles = 2.0
+        invert = false
+        tintEnabled = true
+        phosEnabled = false
+        holdEnabled = false
+        xyMode = false
+        truthMode = false
+        displayMode = "rolling"
+        agcEnabled = false
+        xtalkEnabled = false
+        smoothEnabled = false
+        tintR = 60; tintG = 255; tintB = 0
+        canvasL.phosReset = true
+        canvasR.phosReset = true
+        canvasXY.phosReset = true
+        canvasL.peakHoldY = []
+        canvasR.peakHoldY = []
+        restartScope()
+    }
+
     // silly.py rgb_from_peak_t — green→yellow→red by signal peak
     function updateTint(peakVal) {
         const t = Math.pow(Math.max(0, Math.min(1, peakVal)), 1.4)
@@ -81,11 +112,14 @@ PopupWindow {
             const u = (t - b) / Math.max(1e-6, 1.0 - b)
             r = 255; g = 255 * (1.0 - u)
         }
-        // Smooth toward new color: 25% old, 75% new (from silly.py main loop)
         panel.tintR = 0.25 * panel.tintR + 0.75 * r
         panel.tintG = 0.25 * panel.tintG + 0.75 * g
         panel.tintB = 0.25 * panel.tintB + 0.75 * 0
     }
+
+    readonly property color traceColor: tintEnabled
+        ? Qt.rgba(panel.tintR / 255, panel.tintG / 255, panel.tintB / 255, 1.0)
+        : Color.accent
 
     readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
 
@@ -140,10 +174,17 @@ PopupWindow {
         running: false
         command: ["bash", "-c",
             "exec python3 '" + scopeHelperPath() + "' --width " + panel.samples +
-            " --gain " + panel.gain + " --trigger-channel " + panel.trigChan +
+            " --gain " + panel.gain +
+            " --trigger-channel " + panel.trigChan +
+            " --trigger-level " + panel.trigLevel.toFixed(3) +
+            " --trigger-hyst " + panel.trigHyst.toFixed(3) +
+            " --cycles " + panel.cycles +
             (panel.lockMode ? " --lock" : " --no-lock") +
+            (panel.invert ? " --invert" : "") +
+            " --display " + panel.displayMode +
             (panel.xtalkEnabled ? " --crosstalk 0.06" : "") +
-            (panel.smoothEnabled ? " --ema 0.35" : "")]
+            (panel.smoothEnabled ? " --ema 0.35" : "") +
+            (panel.agcEnabled ? " --agc" : "")]
         stdout: SplitParser {
             onRead: function(data) {
                 try {
@@ -155,8 +196,11 @@ PopupWindow {
                     panel.freq = o.freq || 0
                     panel.peak = o.peak || 0
                     panel.winMs = o.win_ms || 0
+                    panel.agcGain = o.agc || 1.0
                     if (panel.tintEnabled) panel.updateTint(panel.peak)
-                    scopeCanvas.requestPaint()
+                    canvasL.requestPaint()
+                    canvasR.requestPaint()
+                    canvasXY.requestPaint()
                 } catch (e) {}
             }
         }
@@ -191,13 +235,22 @@ PopupWindow {
             radius: Style.cornerRadius
         }
 
-        // Scroll wheel: gain
+        // Scroll: gain | Ctrl: trig level | Shift: hysteresis | Alt: cycles
         WheelHandler {
             onWheel: function(wheel) {
-                if (wheel.angleDelta.y > 0)
-                    panel.gain = Math.min(8.0, panel.gain * 1.2)
-                else
-                    panel.gain = Math.max(0.1, panel.gain / 1.2)
+                const up = wheel.angleDelta.y > 0
+                if (wheel.modifiers & Qt.ControlModifier) {
+                    panel.trigLevel = Math.max(-1.0, Math.min(1.0, panel.trigLevel + (up ? 0.01 : -0.01)))
+                } else if (wheel.modifiers & Qt.ShiftModifier) {
+                    panel.trigHyst = Math.max(0.001, Math.min(0.2, panel.trigHyst + (up ? 0.005 : -0.005)))
+                } else if (wheel.modifiers & Qt.AltModifier) {
+                    const opts = [0.5, 1, 2, 4, 8]
+                    let i = opts.indexOf(panel.cycles)
+                    i = up ? Math.min(opts.length - 1, i + 1) : Math.max(0, i - 1)
+                    panel.cycles = opts[i]
+                } else {
+                    panel.gain = up ? Math.min(8.0, panel.gain * 1.2) : Math.max(0.1, panel.gain / 1.2)
+                }
                 panel.restartScope()
             }
         }
@@ -205,9 +258,9 @@ PopupWindow {
         Column {
             anchors.fill: parent
             anchors.margins: Style.spacing.popupPadding + panel.outlineWidth
-            spacing: Style.space(8)
+            spacing: Style.space(6)
 
-            // Header: status + controls
+            // Row 1: status + close (close ALWAYS visible)
             Row {
                 width: parent.width
                 spacing: Style.space(10)
@@ -229,7 +282,23 @@ PopupWindow {
                     font.pixelSize: Style.font.caption
                 }
 
-                Item { width: parent.width - trigLabel.implicitWidth - freqLabel.implicitWidth - gainLabel.implicitWidth - chanLabel.implicitWidth - tintLabel.implicitWidth - phosLabel.implicitWidth - holdLabel.implicitWidth - lockLabel.implicitWidth - scopeClose.implicitWidth - Style.space(70); height: 1 }
+                Text {
+                    id: lvlLabel
+                    text: "T" + panel.trigLevel.toFixed(2) + " H" + panel.trigHyst.toFixed(3)
+                    color: Qt.darker(Color.muted, 1.4)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                }
+
+                Item { width: Math.max(4, parent.width - trigLabel.implicitWidth - freqLabel.implicitWidth - lvlLabel.implicitWidth - gainLabel.implicitWidth - agcLabel.implicitWidth - scopeClose.implicitWidth - Style.space(30)); height: 1 }
+
+                Text {
+                    id: agcLabel
+                    text: panel.agcEnabled ? "AGC ×" + panel.agcGain.toFixed(1) : ""
+                    color: Color.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                }
 
                 Text {
                     id: gainLabel
@@ -239,98 +308,6 @@ PopupWindow {
                     font.pixelSize: Style.font.caption
                 }
 
-                Text {
-                    id: chanLabel
-                    text: "CH:" + panel.trigChan
-                    color: panel.trigChan === "L" ? Color.accent : Color.popups.text
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            const order = ["L", "R", "M"]
-                            panel.trigChan = order[(order.indexOf(panel.trigChan) + 1) % 3]
-                            panel.restartScope()
-                        }
-                    }
-                }
-
-                Text {
-                    id: tintLabel
-                    text: "TINT"
-                    color: panel.tintEnabled ? Qt.rgba(panel.tintR / 255, panel.tintG / 255, panel.tintB / 255, 1.0) : Qt.darker(Color.muted, 1.0)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                    font.bold: panel.tintEnabled
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            panel.tintEnabled = !panel.tintEnabled
-                            if (!panel.tintEnabled) { panel.tintR = 60; panel.tintG = 255; panel.tintB = 0 }
-                        }
-                    }
-                }
-
-                Text {
-                    id: phosLabel
-                    text: "PHOS"
-                    color: panel.phosEnabled ? Color.accent : Qt.darker(Color.muted, 1.0)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                    font.bold: panel.phosEnabled
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            panel.phosEnabled = !panel.phosEnabled
-                            scopeCanvas.phosReset = true
-                            scopeCanvas.requestPaint()
-                        }
-                    }
-                }
-
-                Text {
-                    id: holdLabel
-                    text: "HOLD"
-                    color: panel.holdEnabled ? Color.accent : Qt.darker(Color.muted, 1.0)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                    font.bold: panel.holdEnabled
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            panel.holdEnabled = !panel.holdEnabled
-                            if (!panel.holdEnabled) scopeCanvas.peakHoldY = []
-                        }
-                    }
-                }
-
-                Text {
-                    id: lockLabel
-                    text: panel.lockMode ? "LOCK" : "ROLL"
-                    color: panel.lockMode ? Color.accent : Qt.darker(Color.muted, 1.0)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                    font.bold: true
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            panel.lockMode = !panel.lockMode
-                            panel.restartScope()
-                        }
-                    }
-                }
-
-                // Close button (×) — z above WheelHandler so clicks work
                 Text {
                     id: scopeClose
                     text: "×"
@@ -351,141 +328,226 @@ PopupWindow {
                 }
             }
 
-            // Canvas: waveform display
+            // Row 2: option toggles (test6.py keybind equivalents)
+            Row {
+                width: parent.width
+                spacing: Style.space(7)
+
+                ToggleText {
+                    label: "CH:" + panel.trigChan
+                    active: true
+                    accentWhenActive: panel.trigChan !== "L"
+                    onClicked: {
+                        const order = ["L", "R", "M"]
+                        panel.trigChan = order[(order.indexOf(panel.trigChan) + 1) % 3]
+                        panel.restartScope()
+                    }
+                }
+
+                ToggleText {
+                    label: panel.lockMode ? "LOCK" : "ROLL"
+                    active: panel.lockMode
+                    onClicked: { panel.lockMode = !panel.lockMode; panel.restartScope() }
+                }
+
+                ToggleText {
+                    label: panel.displayMode === "rolling" ? "ROLL" : (panel.displayMode === "strobe" ? "STROBE" : "SINGLE")
+                    active: panel.displayMode !== "rolling"
+                    onClicked: {
+                        const order = ["rolling", "strobe", "single"]
+                        panel.displayMode = order[(order.indexOf(panel.displayMode) + 1) % 3]
+                        panel.restartScope()
+                    }
+                }
+
+                ToggleText {
+                    label: "CYC:" + panel.cycles
+                    active: panel.cycles !== 2.0
+                    onClicked: {
+                        const opts = [0.5, 1, 2, 4, 8]
+                        panel.cycles = opts[(opts.indexOf(panel.cycles) + 1) % opts.length]
+                        panel.restartScope()
+                    }
+                }
+
+                ToggleText {
+                    label: "TINT"
+                    active: panel.tintEnabled
+                    tinted: true
+                    onClicked: {
+                        panel.tintEnabled = !panel.tintEnabled
+                        if (!panel.tintEnabled) { panel.tintR = 60; panel.tintG = 255; panel.tintB = 0 }
+                        canvasL.requestPaint(); canvasR.requestPaint(); canvasXY.requestPaint()
+                    }
+                }
+
+                ToggleText {
+                    label: "PHOS"
+                    active: panel.phosEnabled
+                    onClicked: {
+                        panel.phosEnabled = !panel.phosEnabled
+                        canvasL.phosReset = canvasR.phosReset = canvasXY.phosReset = true
+                        canvasL.requestPaint(); canvasR.requestPaint(); canvasXY.requestPaint()
+                    }
+                }
+
+                ToggleText {
+                    label: "HOLD"
+                    active: panel.holdEnabled
+                    onClicked: {
+                        panel.holdEnabled = !panel.holdEnabled
+                        if (!panel.holdEnabled) { canvasL.peakHoldY = []; canvasR.peakHoldY = [] }
+                        canvasL.requestPaint(); canvasR.requestPaint()
+                    }
+                }
+
+                ToggleText {
+                    label: "XY"
+                    active: panel.xyMode
+                    onClicked: {
+                        panel.xyMode = !panel.xyMode
+                        canvasXY.phosReset = true
+                    }
+                }
+
+                ToggleText {
+                    label: "TRUTH"
+                    active: panel.truthMode
+                    onClicked: { panel.truthMode = !panel.truthMode; panel.restartScope() }
+                }
+
+                ToggleText {
+                    label: "INV"
+                    active: panel.invert
+                    onClicked: { panel.invert = !panel.invert; panel.restartScope() }
+                }
+
+                ToggleText {
+                    label: "AGC"
+                    active: panel.agcEnabled
+                    onClicked: { panel.agcEnabled = !panel.agcEnabled; panel.restartScope() }
+                }
+
+                ToggleText {
+                    label: "SM"
+                    active: panel.smoothEnabled
+                    onClicked: { panel.smoothEnabled = !panel.smoothEnabled; panel.restartScope() }
+                }
+
+                ToggleText {
+                    label: "XT"
+                    active: panel.xtalkEnabled
+                    onClicked: { panel.xtalkEnabled = !panel.xtalkEnabled; panel.restartScope() }
+                }
+            }
+
+            // Display area: dual stacked (L top / R bottom) or XY
             Item {
                 id: scopeArea
                 width: parent.width
-                height: parent.height - headerRow.implicitHeight - hintLabel.implicitHeight - Style.space(16)
+                height: parent.height - statusCol.implicitHeight - hintLabel.implicitHeight - Style.space(18)
                 clip: true
 
-                Canvas {
-                    id: scopeCanvas
+                // Dual stacked: L top, R bottom (test6.py default layout)
+                Column {
                     anchors.fill: parent
+                    visible: !panel.xyMode
+                    spacing: 1
+
+                    ScopeCanvas {
+                        id: canvasL
+                        width: parent.width
+                        height: (parent.height - 1) / 2
+                        wave: panel.waveL
+                        chanLabel: "L"
+                    }
+
+                    Rectangle { width: parent.width; height: 1; color: Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.25) }
+
+                    ScopeCanvas {
+                        id: canvasR
+                        width: parent.width
+                        height: (parent.height - 1) / 2
+                        wave: panel.waveR
+                        chanLabel: "R"
+                        showLabels: true
+                    }
+                }
+
+                // XY Lissajous: L→x, R→y
+                Canvas {
+                    id: canvasXY
+                    anchors.fill: parent
+                    visible: panel.xyMode
                     antialiasing: true
 
-                    // Phosphor persistence state
                     property bool phosReset: true
-                    // Peak-hold envelope state (y px per x column)
-                    property var peakHoldY: []
                     property real lastPaintMs: 0
 
                     onPaint: {
                         const ctx = getContext("2d")
-                        const w = width
-                        const h = height
-                        const mid = h / 2
+                        const w = width, h = height
                         const nowMs = Date.now()
-                        const dt = scopeCanvas.lastPaintMs > 0 ? (nowMs - scopeCanvas.lastPaintMs) / 1000.0 : 0.033
-                        scopeCanvas.lastPaintMs = nowMs
+                        const dt = canvasXY.lastPaintMs > 0 ? (nowMs - canvasXY.lastPaintMs) / 1000.0 : 0.033
+                        canvasXY.lastPaintMs = nowMs
 
-                        // Phosphor: fade toward bg instead of hard clear
-                        if (panel.phosEnabled && !scopeCanvas.phosReset) {
+                        if (panel.phosEnabled && !canvasXY.phosReset) {
                             ctx.reset()
                             ctx.fillStyle = Qt.rgba(Color.popups.background.r, Color.popups.background.g, Color.popups.background.b, 0.35)
                             ctx.fillRect(0, 0, w, h)
                         } else {
                             ctx.reset()
                             ctx.clearRect(0, 0, w, h)
-                            scopeCanvas.phosReset = false
+                            canvasXY.phosReset = false
                         }
 
-                        // Graticule: 10 cols × 4 rows (real scope layout)
+                        // Graticule
                         ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.22)
                         ctx.lineWidth = 1
                         for (let gx = 1; gx < 10; gx++) {
                             const x = Math.round((w / 10) * gx) + 0.5
-                            ctx.beginPath()
-                            ctx.moveTo(x, 0)
-                            ctx.lineTo(x, h)
-                            ctx.stroke()
+                            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke()
                         }
-                        for (let gy = 1; gy < 4; gy++) {
-                            const y = Math.round((h / 4) * gy) + 0.5
-                            ctx.beginPath()
-                            ctx.moveTo(0, y)
-                            ctx.lineTo(w, y)
-                            ctx.stroke()
+                        for (let gy = 1; gy < 10; gy++) {
+                            const y = Math.round((h / 10) * gy) + 0.5
+                            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke()
                         }
-                        // Center line (0V) — brighter
+                        // Crosshair axes
                         ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.4)
                         ctx.beginPath()
-                        ctx.moveTo(0, Math.round(mid) + 0.5)
-                        ctx.lineTo(w, Math.round(mid) + 0.5)
+                        ctx.moveTo(Math.round(w/2)+0.5, 0); ctx.lineTo(Math.round(w/2)+0.5, h)
+                        ctx.moveTo(0, Math.round(h/2)+0.5); ctx.lineTo(w, Math.round(h/2)+0.5)
                         ctx.stroke()
 
-                        // Trace colors: peak tint or neutral accent
-                        const colL = panel.tintEnabled
-                            ? Qt.rgba(panel.tintR / 255, panel.tintG / 255, panel.tintB / 255, 1.0)
-                            : Color.accent
-                        const colR = Qt.rgba(colL.r, colL.g, colL.b, 0.35)
-
-                        // Compute L trace y values
+                        // Lissajous: L drives x, R drives y
                         const nL = panel.waveL.length
-                        const yL = []
-                        if (nL > 1) {
-                            const amp = h / 2 - 4
-                            const step = w / (nL - 1)
-                            for (let i = 0; i < nL; i++)
-                                yL.push(mid - panel.waveL[i] * amp)
-                        }
-
-                        // Peak-hold envelope (from silly.py PeakHold: hold + fall)
-                        if (panel.holdEnabled && yL.length > 0) {
-                            if (scopeCanvas.peakHoldY.length !== yL.length) {
-                                scopeCanvas.peakHoldY = new Array(yL.length).fill(mid)
-                            }
-                            const fall = 30 * dt  // px/s fall rate
-                            ctx.fillStyle = Qt.rgba(colL.r, colL.g, colL.b, 0.45)
-                            for (let i = 0; i < yL.length; i++) {
-                                // Track the extreme (furthest from mid)
-                                const prev = scopeCanvas.peakHoldY[i]
-                                const prevDev = mid - prev, curDev = mid - yL[i]
-                                let held = Math.abs(prevDev) > Math.abs(curDev) ? prev : yL[i]
-                                // Decay toward mid
-                                const dev = mid - held
-                                const decayed = Math.abs(dev) > 0.01 ? dev - Math.sign(dev) * Math.min(Math.abs(dev), fall) : 0
-                                held = mid - decayed
-                                scopeCanvas.peakHoldY[i] = held
-                                if (i % 2 === 0) ctx.fillRect(i * (w / (yL.length - 1)) - 0.5, held - 0.5, 1.5, 1.5)
-                            }
-                        }
-
-                        // Draw channel R (dimmed, behind L)
-                        if (panel.waveR.length > 1) {
-                            ctx.strokeStyle = colR
-                            ctx.lineWidth = 1
+                        const nR = panel.waveR.length
+                        const n = Math.min(nL, nR)
+                        if (n > 1) {
+                            const ax = (w - 8) / 2, ay = (h - 8) / 2
+                            ctx.strokeStyle = panel.traceColor
+                            ctx.lineWidth = 1.4
                             ctx.beginPath()
-                            const stepR = w / (panel.waveR.length - 1)
-                            for (let i = 0; i < panel.waveR.length; i++) {
-                                const y = mid - panel.waveR[i] * (h / 2 - 4)
-                                if (i === 0) ctx.moveTo(0, y)
-                                else ctx.lineTo(i * stepR, y)
+                            for (let i = 0; i < n; i++) {
+                                const px = w / 2 + panel.waveL[i] * ax
+                                const py = h / 2 - panel.waveR[i] * ay
+                                if (i === 0) ctx.moveTo(px, py)
+                                else ctx.lineTo(px, py)
                             }
                             ctx.stroke()
                         }
 
-                        // Draw channel L (front, tinted)
-                        if (yL.length > 1) {
-                            ctx.strokeStyle = colL
-                            ctx.lineWidth = 2
-                            ctx.beginPath()
-                            const stepL = w / (yL.length - 1)
-                            for (let i = 0; i < yL.length; i++) {
-                                if (i === 0) ctx.moveTo(0, yL[i])
-                                else ctx.lineTo(i * stepL, yL[i])
-                            }
-                            ctx.stroke()
-                        }
-
-                        // Graticule labels: timebase + voltage
                         ctx.fillStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.9)
                         ctx.font = Style.font.caption + "px " + Style.font.family
                         ctx.textAlign = "left"
-                        const msDiv = panel.winMs > 0 ? (panel.winMs / 10) : 0
-                        ctx.fillText(msDiv > 0 ? (msDiv >= 1 ? msDiv.toFixed(1) + " ms/div" : (msDiv * 1000).toFixed(0) + " µs/div") : "—", 4, h - 4)
-                        ctx.textAlign = "right"
-                        ctx.fillText("0.5 V/div ×" + panel.gain.toFixed(1), w - 4, h - 4)
+                        ctx.fillText("XY · L→x R→y", 4, h - 4)
                     }
+                }
+
+                // Double-click: reset view (test6 'R')
+                MouseArea {
+                    anchors.fill: parent
+                    onDoubleClicked: panel.resetView()
                 }
             }
 
@@ -493,18 +555,167 @@ PopupWindow {
             Text {
                 id: hintLabel
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "scroll: gain · CH: trigger source · TINT/PHOS/HOLD: display · LOCK/ROLL: trigger"
+                text: "scroll: gain · ctrl: level · shift: hyst · alt: cycles · dbl-click: reset"
                 color: Qt.darker(Color.muted, 1.3)
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
             }
         }
 
-        Row {
-            id: headerRow
+        Column {
+            id: statusCol
             visible: false
             Text { font.pixelSize: Style.font.caption; text: "X" }
-            Text { font.pixelSize: Style.font.caption; text: "X" }
+        }
+    }
+
+    // Reusable trace canvas: graticule + tint + truth band + hold + phosphor
+    component ScopeCanvas: Canvas {
+        id: scopeCanvasComp
+
+        property var wave: []
+        property string chanLabel: ""
+        property bool showLabels: false
+        property bool phosReset: true
+        property var peakHoldY: []
+        property real lastPaintMs: 0
+
+        antialiasing: true
+
+        onPaint: {
+            const ctx = getContext("2d")
+            const w = width, h = height
+            const mid = h / 2
+            const nowMs = Date.now()
+            const dt = scopeCanvasComp.lastPaintMs > 0 ? (nowMs - scopeCanvasComp.lastPaintMs) / 1000.0 : 0.033
+            scopeCanvasComp.lastPaintMs = nowMs
+
+            if (panel.phosEnabled && !scopeCanvasComp.phosReset) {
+                ctx.reset()
+                ctx.fillStyle = Qt.rgba(Color.popups.background.r, Color.popups.background.g, Color.popups.background.b, 0.35)
+                ctx.fillRect(0, 0, w, h)
+            } else {
+                ctx.reset()
+                ctx.clearRect(0, 0, w, h)
+                scopeCanvasComp.phosReset = false
+            }
+
+            // Graticule: 10 cols × 2 rows per half-display
+            ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.22)
+            ctx.lineWidth = 1
+            for (let gx = 1; gx < 10; gx++) {
+                const x = Math.round((w / 10) * gx) + 0.5
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke()
+            }
+            // Center line (0V) — brighter
+            ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.4)
+            ctx.beginPath()
+            ctx.moveTo(0, Math.round(mid) + 0.5)
+            ctx.lineTo(w, Math.round(mid) + 0.5)
+            ctx.stroke()
+
+            const n = wave.length
+            if (n > 1) {
+                const amp = h / 2 - 3
+                const step = w / (n - 1)
+                const col = panel.traceColor
+
+                // Peak-hold envelope (silly.py PeakHold)
+                if (panel.holdEnabled) {
+                    if (scopeCanvasComp.peakHoldY.length !== n)
+                        scopeCanvasComp.peakHoldY = new Array(n).fill(mid)
+                    const fall = 30 * dt
+                    ctx.fillStyle = Qt.rgba(col.r, col.g, col.b, 0.4)
+                    for (let i = 0; i < n; i++) {
+                        const y = mid - wave[i] * amp
+                        const prev = scopeCanvasComp.peakHoldY[i]
+                        let held = Math.abs(mid - prev) > Math.abs(mid - y) ? prev : y
+                        const dev = mid - held
+                        const decayed = Math.abs(dev) > 0.01 ? dev - Math.sign(dev) * Math.min(Math.abs(dev), fall) : 0
+                        held = mid - decayed
+                        scopeCanvasComp.peakHoldY[i] = held
+                        if (i % 2 === 0) ctx.fillRect(i * step - 0.5, held - 0.5, 1.5, 1.5)
+                    }
+                }
+
+                if (panel.truthMode) {
+                    // Truth: per-pixel min/max band (silly.py downsample_minmax)
+                    ctx.strokeStyle = col
+                    ctx.lineWidth = 1
+                    ctx.beginPath()
+                    const pxPer = Math.max(1, Math.round(w / n))
+                    for (let x = 0; x < w; x += 1) {
+                        const i0 = Math.floor((x / w) * n)
+                        const i1 = Math.max(i0 + 1, Math.floor(((x + 1) / w) * n))
+                        let lo = 1, hi = -1
+                        for (let i = i0; i < i1 && i < n; i++) {
+                            const v = wave[i]
+                            if (v < lo) lo = v
+                            if (v > hi) hi = v
+                        }
+                        if (hi < lo) continue
+                        const ylo = mid - hi * amp
+                        const yhi = mid - lo * amp
+                        ctx.moveTo(x + 0.5, ylo)
+                        ctx.lineTo(x + 0.5, yhi)
+                    }
+                    ctx.stroke()
+                } else {
+                    // Line trace
+                    ctx.strokeStyle = col
+                    ctx.lineWidth = 2
+                    ctx.beginPath()
+                    for (let i = 0; i < n; i++) {
+                        const y = mid - wave[i] * amp
+                        if (i === 0) ctx.moveTo(0, y)
+                        else ctx.lineTo(i * step, y)
+                    }
+                    ctx.stroke()
+                }
+
+                // Channel tag
+                ctx.fillStyle = Qt.rgba(col.r, col.g, col.b, 0.8)
+                ctx.font = "bold " + Style.font.caption + "px " + Style.font.family
+                ctx.textAlign = "left"
+                ctx.fillText(chanLabel, 4, 12)
+            }
+
+            // Graticule labels on bottom canvas only
+            if (showLabels) {
+                ctx.fillStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.9)
+                ctx.font = Style.font.caption + "px " + Style.font.family
+                const msDiv = panel.winMs > 0 ? (panel.winMs / 10) : 0
+                ctx.textAlign = "left"
+                ctx.fillText(msDiv > 0 ? (msDiv >= 1 ? msDiv.toFixed(1) + " ms/div" : (msDiv * 1000).toFixed(0) + " µs/div") : "—", 4, h - 4)
+                ctx.textAlign = "right"
+                const vDiv = (panel.gain * (panel.agcEnabled ? panel.agcGain : 1.0)) > 0 ? 0.5 / (panel.gain * (panel.agcEnabled ? panel.agcGain : 1.0)) : 0.5
+                ctx.fillText("0.5V×" + vDiv.toFixed(1) + " " + chanLabel, w - 4, h - 4)
+            }
+        }
+    }
+
+    // Header toggle: neutral chrome, accent only when active (data-viz)
+    component ToggleText: Text {
+        property string label: ""
+        property bool active: false
+        property bool accentWhenActive: true
+        property bool tinted: false
+
+        text: label
+        color: !active ? Qt.darker(Color.muted, 1.0)
+             : tinted ? panel.traceColor
+             : accentWhenActive ? Color.accent
+             : Color.popups.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+        font.bold: active
+
+        signal clicked()
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: parent.clicked()
         }
     }
 }
