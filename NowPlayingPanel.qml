@@ -73,15 +73,15 @@ PopupWindow {
             }
             if (panel.isPlaying) {
                 const elapsed = (Date.now() - panel.lastPositionTime) / 1000
-                panel.trackedPosition = panel.lastKnownPosition + elapsed * 1e6
+                panel.trackedPosition = panel.lastKnownPosition + elapsed
             } else {
                 panel.trackedPosition = panel.lastKnownPosition
             }
         }
     }
 
-    function formatTime(us) {
-        const s = Math.floor(us / 1e6)
+    function formatTime(sec) {
+        const s = Math.floor(sec)
         const m = Math.floor(s / 60)
         return m + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
     }
@@ -390,7 +390,7 @@ PopupWindow {
                     Text {
                         text: panel.activePlayer && panel.activePlayer.positionSupported
                             && (panel.activePlayer.length || 0) > 0
-                            ? formatTime(panel.trackedPosition / 1e6) : "—:—"
+                            ? formatTime(panel.trackedPosition) : "—:—"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
@@ -399,7 +399,7 @@ PopupWindow {
                     Text {
                         id: timeTotal
                         text: panel.activePlayer && panel.activePlayer.lengthSupported
-                            ? formatTime((panel.activePlayer.length || 0) / 1e6) : "0:00"
+                            ? formatTime(panel.activePlayer.length || 0) : "0:00"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption

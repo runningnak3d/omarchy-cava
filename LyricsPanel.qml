@@ -41,7 +41,7 @@ PopupWindow {
     property real lastPositionTime: 0
 
     readonly property int activeLine: lyricsService
-        ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition / 1e6)
+        ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition)
         : -1
 
     function openPanel(player, service) {
@@ -109,7 +109,7 @@ PopupWindow {
             }
             if (panel.activePlayer && panel.activePlayer.isPlaying) {
                 const elapsed = (Date.now() - panel.lastPositionTime) / 1000
-                panel.trackedPosition = panel.lastKnownPosition + elapsed * 1e6
+                panel.trackedPosition = panel.lastKnownPosition + elapsed
             } else {
                 panel.trackedPosition = panel.lastKnownPosition
             }
@@ -295,7 +295,7 @@ PopupWindow {
                             onClicked: {
                                 if (panel.activePlayer && panel.activePlayer.canSeek &&
                                     panel.lyricsService && panel.lyricsService.synced) {
-                                    const target = modelData.time * 1e6
+                                    const target = modelData.time
                                     const current = panel.trackedPosition
                                     const offset = target - current
                                     if (isFinite(offset)) panel.activePlayer.seek(offset)
@@ -390,13 +390,13 @@ PopupWindow {
                 Row {
                     width: parent.width
                     Text {
-                        text: panel.lyricsService ? panel.lyricsService.formatTime(panel.trackedPosition / 1e6) : "0:00"
+                        text: panel.lyricsService ? panel.lyricsService.formatTime(panel.trackedPosition) : "0:00"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
                     }
                     Text {
-                        text: panel.activePlayer ? panel.lyricsService.formatTime((panel.activePlayer.length || 0) / 1e6) : "0:00"
+                        text: panel.activePlayer ? panel.lyricsService.formatTime(panel.activePlayer.length || 0) : "0:00"
                         color: Qt.darker(Color.popups.text, 1.5)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
