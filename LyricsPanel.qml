@@ -40,8 +40,13 @@ PopupWindow {
     property real lastKnownPosition: 0
     property real lastPositionTime: 0
 
+    // User-adjustable sync offset (seconds). Positive = highlight earlier,
+    // negative = highlight later. Handles YouTube intros, live versions,
+    // remasters — anything that shifts timing vs the LRC file.
+    property real syncOffset: 0
+
     readonly property int activeLine: lyricsService
-        ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition)
+        ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition + syncOffset)
         : -1
 
     function openPanel(player, service) {
@@ -355,6 +360,76 @@ PopupWindow {
                         color: Qt.darker(Color.muted, 1.2)
                         font.family: Style.font.family
                         font.pixelSize: Style.font.caption
+                    }
+                }
+            }
+
+            // Sync offset: nudge lyric timing with +/- (0.5s per click)
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Style.space(6)
+                visible: panel.lyricsService && panel.lyricsService.synced
+
+                Text {
+                    text: "sync"
+                    color: Qt.darker(Color.popups.text, 1.6)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    anchors.baseline: syncMinus.baseline
+                }
+
+                Text {
+                    id: syncMinus
+                    text: "−"
+                    color: Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.subtitle
+                    font.bold: true
+                    topPadding: Style.space(2)
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.syncOffset -= 0.5
+                    }
+                }
+
+                Text {
+                    text: (panel.syncOffset >= 0 ? "+" : "") + panel.syncOffset.toFixed(1) + "s"
+                    color: panel.syncOffset === 0 ? Qt.darker(Color.popups.text, 1.6) : Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    anchors.baseline: syncMinus.baseline
+                }
+
+                Text {
+                    id: syncPlus
+                    text: "+"
+                    color: Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.subtitle
+                    font.bold: true
+                    topPadding: Style.space(2)
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.syncOffset += 0.5
+                    }
+                }
+
+                Text {
+                    text: "reset"
+                    color: Qt.darker(Color.muted, 1.2)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    anchors.baseline: syncMinus.baseline
+                    visible: panel.syncOffset !== 0
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.syncOffset = 0
                     }
                 }
             }
