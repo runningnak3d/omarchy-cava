@@ -364,24 +364,27 @@ PopupWindow {
                 spacing: Style.space(3)
 
                 Rectangle {
+                    id: progressTrack
                     width: parent.width
                     height: Style.space(4)
                     radius: height / 2
                     color: Qt.darker(Color.muted, 1.3)
+                    clip: true
 
                     Rectangle {
-                        width: Math.max(0, Math.min(parent.width, parent.width * progressFraction))
-                        height: parent.height
-                        radius: parent.radius
+                        id: progressFill
+                        // Direct binding — no intermediate property
+                        readonly property real frac: {
+                            if (!panel.activePlayer) return 0
+                            const total = panel.activePlayer.length || 0
+                            if (total <= 0 || !isFinite(panel.trackedPosition)) return 0
+                            return Math.max(0, Math.min(1, panel.trackedPosition / total))
+                        }
+                        width: progressTrack.width * frac
+                        height: progressTrack.height
+                        radius: progressTrack.radius
                         color: Color.accent
-                    }
-
-                    // Interpolated progress (position + timer)
-                    property real progressFraction: {
-                        if (!panel.activePlayer) return 0
-                        const total = panel.activePlayer.length || 0
-                        if (total <= 0 || !isFinite(panel.trackedPosition)) return 0
-                        return Math.max(0, Math.min(1, panel.trackedPosition / total))
+                        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.Linear } }
                     }
                 }
 
