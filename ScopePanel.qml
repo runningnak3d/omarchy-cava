@@ -190,7 +190,8 @@ PopupWindow {
             " --display " + panel.displayMode +
             (panel.xtalkEnabled ? " --crosstalk 0.06" : "") +
             (panel.smoothEnabled ? " --ema 0.35" : "") +
-            (panel.agcEnabled ? " --agc" : "")]
+            (panel.agcEnabled ? " --agc" : "") +
+            " --fps 60"]
         stdout: SplitParser {
             onRead: function(data) {
                 try {

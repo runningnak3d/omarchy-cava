@@ -403,8 +403,8 @@ def main():
             if held is not None:
                 L, R, info = held
                 out = {
-                    "l": [round(float(v), 4) for v in np.clip(L, -1, 1)],
-                    "r": [round(float(v), 4) for v in np.clip(R, -1, 1)],
+                    "l": np.round(np.clip(L, -1, 1), 3).tolist(),
+                    "r": np.round(np.clip(R, -1, 1), 3).tolist(),
                     "trig": info["trig"],
                     "freq": round(info["freq"], 1),
                     "peak": round(info.get("peak", 0.0), 3),
