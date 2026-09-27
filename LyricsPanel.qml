@@ -240,7 +240,8 @@ PopupWindow {
             const target = panel.anchorWidget
             const w = panel.implicitWidth
             const h = panel.implicitHeight
-            let localX = target.width / 2 - w / 2
+            // Lyrics: RIGHT edge at meter center, extends LEFT
+            let localX = target.width / 2 - w
             let localY = target.height + panel.margin
             if (panel.barPosition === "bottom") localY = -h - panel.margin
             else if (panel.barPosition === "left") { localX = target.width + panel.margin; localY = target.height / 2 - h / 2 }
@@ -250,7 +251,7 @@ PopupWindow {
                 point.x = Math.max(panel.margin, Math.min(point.x, panel.anchorWindow.width - w - panel.margin))
             else
                 point.y = Math.max(panel.margin, Math.min(point.y, panel.anchorWindow.height - h - panel.margin))
-            panelAnchor.rect.x = Math.round(point.x + (stackOffset || 0))
+            panelAnchor.rect.x = Math.round(point.x)
             panelAnchor.rect.y = Math.round(point.y)
         }
     }
@@ -360,7 +361,7 @@ PopupWindow {
                     }
                 }
 
-                // Close button (×)
+                // Close button (×) — z above handlers so clicks work
                 Text {
                     id: closeBtn
                     text: "×"
@@ -368,11 +369,13 @@ PopupWindow {
                     font.family: Style.font.family
                     font.pixelSize: Style.font.subtitle
                     font.bold: true
+                    z: 200
 
                     MouseArea {
                         id: closeHover
                         anchors.fill: parent
                         hoverEnabled: true
+                        z: 200
                         cursorShape: Qt.PointingHandCursor
                         onClicked: panel.closePanel("close-btn")
                     }

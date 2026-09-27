@@ -37,7 +37,7 @@ PopupWindow {
 
     visible: false
     implicitWidth: Style.space(500)
-    implicitHeight: Style.space(360)
+    implicitHeight: Style.space(480)
     color: "transparent"
 
 
@@ -68,12 +68,13 @@ PopupWindow {
             const target = panel.anchorWidget
             const w = panel.implicitWidth
             const h = panel.implicitHeight
-            let localX = target.width / 2 - w / 2
+            // Scope: LEFT edge at meter center, extends RIGHT
+            let localX = target.width / 2
             let localY = target.height + panel.margin
             if (panel.barPosition === "bottom") localY = -h - panel.margin
             const point = panel.anchorWindow.contentItem.mapFromItem(target, localX, localY)
             point.x = Math.max(panel.margin, Math.min(point.x, panel.anchorWindow.width - w - panel.margin))
-            panelAnchor.rect.x = Math.round(point.x + (stackOffset || 0))
+            panelAnchor.rect.x = Math.round(point.x)
             panelAnchor.rect.y = Math.round(point.y)
         }
     }
@@ -217,7 +218,7 @@ PopupWindow {
                     }
                 }
 
-                // Close button (×)
+                // Close button (×) — z above WheelHandler so clicks work
                 Text {
                     id: scopeClose
                     text: "×"
@@ -225,13 +226,17 @@ PopupWindow {
                     font.family: Style.font.family
                     font.pixelSize: Style.font.subtitle
                     font.bold: true
+                    z: 200
 
                     MouseArea {
                         id: scopeCloseHover
                         anchors.fill: parent
                         hoverEnabled: true
+                        z: 200
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: panel.closePanel("close-btn")
+                        onClicked: {
+                            panel.closePanel("close-btn")
+                        }
                     }
                 }
             }
