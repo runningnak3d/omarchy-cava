@@ -29,7 +29,7 @@ PopupWindow {
     property real outlineAngle: 45
 
     visible: false
-    implicitWidth: Style.space(400)
+    implicitWidth: Style.space(450)
     implicitHeight: Style.space(480)
     color: "transparent"
 
@@ -290,27 +290,40 @@ PopupWindow {
             }
         }
 
-        Column {
+        // Main layout: anchored sections (header top, content middle, controls bottom)
+        Item {
             anchors.fill: parent
             anchors.margins: Style.spacing.popupPadding + panel.outlineWidth
-            spacing: Style.space(10)
 
-            // Header: song title + status + mode toggle
-            Row {
+            // Header (pinned to top): title line + status/toggle line
+            Column {
+                id: headerSection
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                spacing: Style.space(4)
+            Item {
                 width: parent.width
-                spacing: Style.space(8)
+                height: titleText.implicitHeight
+                clip: true
 
                 Text {
+                    id: titleText
                     text: panel.activePlayer ? (panel.activePlayer.trackTitle || "Unknown") : "Unknown"
                     color: Color.popups.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.subtitle
                     font.bold: true
                     elide: Text.ElideRight
-                    // Account for BOTH the status text and the toggle
-                    width: parent.width - statusText.implicitWidth - modeToggle.implicitWidth - Style.space(16)
+                    width: parent.width
                     textFormat: Text.PlainText
                 }
+            }
+
+            // Header line 2: status + mode toggle
+            Row {
+                width: parent.width
+                spacing: Style.space(8)
 
                 Text {
                     id: statusText
@@ -324,7 +337,8 @@ PopupWindow {
                     font.pixelSize: Style.font.caption
                 }
 
-                // Mode toggle
+                Item { width: parent.width - statusText.implicitWidth - modeToggle.implicitWidth - Style.space(16); height: 1 }
+
                 Text {
                     id: modeToggle
                     text: panel.karaokeMode ? "LYRICS" : "KARAOKE"
@@ -343,6 +357,17 @@ PopupWindow {
                     }
                 }
             }
+            }
+
+            // Content area (fills between header and bottom controls)
+            Item {
+                id: contentArea
+                anchors.top: headerSection.bottom
+                anchors.bottom: bottomControls.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.topMargin: Style.space(8)
+                clip: true
 
             // Intro countdown: "First verse in X.Xs" before the first lyric
             Column {
@@ -389,8 +414,7 @@ PopupWindow {
 
             // Content area: karaoke OR lyrics list, never both
             Item {
-                width: parent.width
-                height: parent.height - headerCol.implicitHeight - progressCol.implicitHeight - syncRow.implicitHeight - Style.space(30)
+                anchors.fill: parent
                 clip: true
 
                 // Karaoke mode: single large lyric, centered
@@ -668,6 +692,16 @@ PopupWindow {
                 }
             }
 
+            }
+            // Bottom controls (pinned to bottom): sync + progress bar
+            Column {
+                id: bottomControls
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottomMargin: Style.space(4)
+                spacing: Style.space(6)
+
             // Sync offset: nudge lyric timing with +/- (0.5s per click)
             Row {
                 id: syncRow
@@ -789,6 +823,7 @@ PopupWindow {
             }
         }
 
+            }
         // Header column reference for height calc
         Column {
             id: headerCol
