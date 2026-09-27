@@ -209,15 +209,54 @@ PopupWindow {
                     spacing: Style.space(2)
                     anchors.verticalCenter: parent.verticalCenter
 
-                    Text {
-                        text: panel.title || "Nothing playing"
-                        color: Color.popups.text
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.subtitle
-                        font.bold: true
-                        elide: Text.ElideRight
+                    // Title: scrolls horizontally when it overflows
+                    Item {
                         width: parent.width
-                        textFormat: Text.PlainText
+                        height: titleText.implicitHeight
+                        clip: true
+
+                        Text {
+                            id: titleText
+                            text: (panel.title || "Nothing playing") + (needsScroll ? "    " : "")
+                            color: Color.popups.text
+                            font.family: Style.font.family
+                            font.pixelSize: Style.font.subtitle
+                            font.bold: true
+                            textFormat: Text.PlainText
+                            x: 0
+
+                            readonly property bool needsScroll: implicitWidth > parent.width
+                            readonly property real scrollRange: needsScroll ? implicitWidth - parent.width : 0
+                            readonly property int scrollDuration: Math.max(2500, scrollRange * 28)
+
+                            onTextChanged: {
+                                titleScroll.stop()
+                                titleScroll.restart()
+                            }
+                        }
+
+                        SequentialAnimation {
+                            id: titleScroll
+                            running: titleText.needsScroll
+                            loops: Animation.Infinite
+
+                            PauseAnimation { duration: 1800 }
+                            NumberAnimation {
+                                target: titleText
+                                property: "x"
+                                to: -(titleText.scrollRange + Style.space(8))
+                                duration: titleText.scrollDuration
+                                easing.type: Easing.InOutQuad
+                            }
+                            PauseAnimation { duration: 2200 }
+                            NumberAnimation {
+                                target: titleText
+                                property: "x"
+                                to: 0
+                                duration: titleText.scrollDuration
+                                easing.type: Easing.InOutQuad
+                            }
+                        }
                     }
 
                     Text {
