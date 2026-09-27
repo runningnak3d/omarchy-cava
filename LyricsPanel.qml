@@ -51,7 +51,8 @@ PopupWindow {
         }
     }
 
-    readonly property int activeLine: lyricsService
+    // Raw line from binary search (no predictive snap)
+    readonly property int rawActiveLine: lyricsService
         ? lyricsService.activeLineIndex(lyricsService.currentLines, trackedPosition + syncOffset)
         : -1
 
@@ -59,23 +60,21 @@ PopupWindow {
     readonly property real introRemaining: {
         if (!lyricsService || !lyricsService.synced) return -1
         if (lyricsService.currentLines.length === 0) return -1
-        if (activeLine >= 0) return -1  // already in the lyrics
+        if (rawActiveLine >= 0) return -1
         const firstTime = lyricsService.currentLines[0].time
         const rem = firstTime - (trackedPosition + syncOffset)
         return rem > 0 ? rem : -1
     }
 
-    // Gap countdown: seconds from now until the next lyric line, when
-    // we're in an instrumental break (> 2.5s remaining)
+    // Gap countdown: seconds until the next lyric line (instrumental break)
     readonly property real gapRemaining: {
         if (!lyricsService || !lyricsService.synced) return 0
         const lines = lyricsService.currentLines
-        if (lines.length === 0 || activeLine < 0) return 0
-        // Find next non-empty line after the active one
-        for (let i = activeLine + 1; i < lines.length; i++) {
+        if (lines.length === 0 || rawActiveLine < 0) return 0
+        for (let i = rawActiveLine + 1; i < lines.length; i++) {
             if (lines[i].text.trim().length > 0) {
                 const rem = lines[i].time - (trackedPosition + syncOffset)
-                return rem > 2.5 ? rem : 0
+                return rem > 0.1 ? rem : 0
             }
         }
         return 0
@@ -85,11 +84,25 @@ PopupWindow {
     readonly property string gapNextText: {
         if (!lyricsService || !lyricsService.synced) return ""
         const lines = lyricsService.currentLines
-        if (activeLine < 0) return ""
-        for (let i = activeLine + 1; i < lines.length; i++) {
+        if (rawActiveLine < 0) return ""
+        for (let i = rawActiveLine + 1; i < lines.length; i++) {
             if (lines[i].text.trim().length > 0) return lines[i].text
         }
         return ""
+    }
+
+    // Final active line: raw + predictive snap during gap transitions
+    readonly property int activeLine: {
+        if (!lyricsService || !lyricsService.synced) return -1
+        // When the countdown is about to hit zero, snap to the next line
+        // so the highlight arrives on the beat, not 0.3s late
+        if (gapRemaining > 0 && gapRemaining < 0.3) {
+            const lines = lyricsService.currentLines
+            for (let i = rawActiveLine + 1; i < lines.length; i++) {
+                if (lines[i].text.trim().length > 0) return i
+            }
+        }
+        return rawActiveLine
     }
 
     // Beat indicator: which "beat" (0-3) we're on during a gap
