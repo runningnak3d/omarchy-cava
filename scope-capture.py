@@ -97,6 +97,7 @@ class Scope:
         self.trigger_hyst = args.trigger_hyst
         self.trigger_channel = args.trigger_channel  # L, R, M
         self.lock = args.lock
+        self.trigger = args.trigger
         self.cycles = args.cycles
         self.pretrig = args.pretrig
         self.running_period = 0.0
@@ -194,6 +195,22 @@ class Scope:
             ref = R_all
         else:
             ref = 0.5 * (L_all + R_all)
+
+        # Free run (test6 'r' off): raw rolling window, no trigger/alignment
+        if not self.trigger:
+            n_show = min(len(L_all), int(self.window_sec * self.rate))
+            if n_show < 2:
+                return None, None, {"trig": False, "freq": 0, "period": 0, "peak": 0, "win_ms": 0}
+            L_out = L_all[-n_show:]
+            R_out = R_all[-n_show:]
+            L_disp = self._resample(L_out, out_width)
+            R_disp = self._resample(R_out, out_width)
+            L_disp = ema_smooth(L_disp, self.ema)
+            R_disp = ema_smooth(R_disp, self.ema)
+            peak = float(np.max(np.maximum(np.abs(L_disp), np.abs(R_disp)))) if L_disp.size else 0.0
+            win_ms = float(n_show) / self.rate * 1000.0
+            self.running_period = 0.0
+            return L_disp, R_disp, {"trig": False, "freq": 0, "period": 0, "peak": peak, "win_ms": win_ms}
 
         # Find edges
         edges = find_rising_edges_schmitt(ref, self.trigger_level, self.trigger_hyst)
@@ -299,6 +316,9 @@ def main():
     p.add_argument("--trigger-channel", choices=["L", "R", "M"], default="L")
     p.add_argument("--lock", action="store_true", default=True)
     p.add_argument("--no-lock", dest="lock", action="store_false")
+    p.add_argument("--trigger", action="store_true", default=True)
+    p.add_argument("--no-trigger", dest="trigger", action="store_false",
+                   help="Free run: raw rolling window, no alignment (test6 'r')")
     p.add_argument("--cycles", type=float, default=2.0)
     p.add_argument("--pretrig", type=float, default=0.15)
     p.add_argument("--window", type=float, default=0.12,

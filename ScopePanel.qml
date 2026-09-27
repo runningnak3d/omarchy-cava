@@ -18,6 +18,7 @@ PopupWindow {
 
     // Scope state (all test6.py options)
     property real gain: 1.0
+    property bool trigEnabled: true          // trigger on/off (test6 'r')
     property bool lockMode: true
     property string trigChan: "L"            // L / R / M
     property real trigLevel: 0.0
@@ -76,6 +77,7 @@ PopupWindow {
 
     function resetView() {
         gain = 1.0
+        trigEnabled = true
         trigLevel = 0.0
         trigHyst = 0.02
         cycles = 2.0
@@ -178,6 +180,7 @@ PopupWindow {
             "exec python3 '" + scopeHelperPath() + "' --width " + panel.samples +
             " --gain " + panel.gain +
             " --trigger-channel " + panel.trigChan +
+            (panel.trigEnabled ? " --trigger" : " --no-trigger") +
             " --trigger-level " + panel.trigLevel.toFixed(3) +
             " --trigger-hyst " + panel.trigHyst.toFixed(3) +
             " --cycles " + panel.cycles +
@@ -361,8 +364,14 @@ PopupWindow {
                 }
 
                 ToggleText {
+                    label: panel.trigEnabled ? "TRIG" : "FRUN"
+                    active: panel.trigEnabled
+                    onClicked: { panel.trigEnabled = !panel.trigEnabled; panel.restartScope() }
+                }
+
+                ToggleText {
                     label: panel.lockMode ? "LOCK" : "ROLL"
-                    active: panel.lockMode
+                    active: panel.lockMode && panel.trigEnabled
                     onClicked: { panel.lockMode = !panel.lockMode; panel.restartScope() }
                 }
 
