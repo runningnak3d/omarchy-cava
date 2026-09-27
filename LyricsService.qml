@@ -25,6 +25,27 @@ QtObject {
         return (artist || "") + "|" + (title || "") + "|" + (album || "")
     }
 
+    // Clean Firefox/Chrome-style titles: "Artist - Track" -> "Track"
+    function cleanTitle(artist, title) {
+        let t = (title || "").trim()
+        if (artist && t.toLowerCase().startsWith(artist.toLowerCase() + " - ")) {
+            t = t.substring(artist.length + 3).trim()
+        }
+        return t
+    }
+
+    // Extract artist from a title like "Miley Cyrus - Edge of Midnight"
+    // when the MPRIS artist is a YouTube channel name
+    function extractArtistFromTitle(title) {
+        const m = (title || "").match(/^(.+?)\s+-\s+(.+)$/)
+        return m ? m[1].trim() : ""
+    }
+
+    // Strip "feat. ..." suffix for better LRCLIB matching
+    function stripFeat(title) {
+        return (title || "").replace(/\s*feat\.?\s+.*$/i, "").trim()
+    }
+
     function fetch(artist, title, album) {
         const key = trackKey(artist, title, album)
         if (key === currentKey) return
@@ -45,16 +66,30 @@ QtObject {
         plainText = ""
         synced = false
 
-        // Clean Firefox-style titles: "Artist - Track" -> "Track"
-        let cleanTitle = (title || "").trim()
-        if (artist && cleanTitle.startsWith(artist + " - ")) {
-            cleanTitle = cleanTitle.substring(artist.length + 3).trim()
-        }
-        console.log("LYRICS fetch:", JSON.stringify(artist), JSON.stringify(cleanTitle), JSON.stringify(album))
+        const cleanT = cleanTitle(artist, title)
+        console.log("LYRICS pass 1: artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(stripFeat(cleanT)))
 
+        fetchFromLrclib(artist, stripFeat(cleanT), album, key, function(success) {
+            if (success) return
+
+            // Pass 2: try extracting the real artist from the title
+            // (YouTube sets MPRIS artist to the channel name)
+            const embeddedArtist = extractArtistFromTitle(title)
+            if (embeddedArtist && embeddedArtist.toLowerCase() !== (artist || "").toLowerCase()) {
+                const cleanT2 = cleanTitle(embeddedArtist, title)
+                console.log("LYRICS pass 2: artist=" + JSON.stringify(embeddedArtist) + " title=" + JSON.stringify(stripFeat(cleanT2)))
+                fetchFromLrclib(embeddedArtist, stripFeat(cleanT2), album, key, null)
+            } else {
+                notFound = true
+                fetchFailed("Not found")
+            }
+        })
+    }
+
+    function fetchFromLrclib(artist, title, album, cacheKey, onFailure) {
         const url = "https://lrclib.net/api/get" +
             "?artist_name=" + encodeURIComponent(artist || "") +
-            "&track_name=" + encodeURIComponent(cleanTitle) +
+            "&track_name=" + encodeURIComponent(title || "") +
             "&album_name=" + encodeURIComponent(album || "")
 
         const xhr = new XMLHttpRequest()
@@ -63,7 +98,6 @@ QtObject {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             loading = false
 
-            console.log("LYRICS response:", xhr.status, "bytes:", xhr.responseText ? xhr.responseText.length : 0)
             if (xhr.status === 200) {
                 try {
                     const data = JSON.parse(xhr.responseText)
@@ -73,15 +107,16 @@ QtObject {
                         synced: !!(data.syncedLyrics && data.syncedLyrics.length > 0),
                         instrumental: !!data.instrumental
                     }
-                    cache[key] = result
+                    cache[cacheKey] = result
                     applyResult(result)
                     lyricsReady()
                 } catch (e) {
                     errorMessage = "Parse error: " + e
                     fetchFailed(errorMessage)
                 }
+            } else if (xhr.status === 404 && onFailure) {
+                onFailure(false)
             } else if (xhr.status === 404) {
-                console.log("LYRICS: not found for", artist, cleanTitle)
                 notFound = true
                 fetchFailed("Not found")
             } else {
