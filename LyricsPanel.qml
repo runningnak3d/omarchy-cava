@@ -670,6 +670,7 @@ PopupWindow {
 
             // Sync offset: nudge lyric timing with +/- (0.5s per click)
             Row {
+                id: syncRow
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: Style.space(6)
                 visible: panel.lyricsService && panel.lyricsService.synced
