@@ -1,42 +1,71 @@
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
+import Quickshell.Io
 import qs.Commons
 
 // Right-click options menu for bar meter widgets (cava flavor).
 // Design language follows the shell's panels: section-header title,
-// pill switches on rounded themes, mono typography, Style spacing,
-// popups surface colors. Dismissal is focus-free: an option click
-// closes after applying; leaving the popup closes it after a short
-// delay. (Focus-grab approaches destabilized Hyprland input routing.)
+// pill switches, mono typography, Style spacing, popups surface colors,
+// and a Hyprland-matching gradient outline (live hyprctl values).
+// Anchoring mirrors Ui.PopupCard: window-relative rect computed in
+// onAnchoring so the menu floats one gap above a bottom bar (or below
+// a top bar), clamped to screen.
+// Dismissal: option click closes after applying; clicking anywhere off
+// the menu closes it via a transparent full-screen click-catcher layer
+// (focus-free by doctrine — HyprlandFocusGrab destabilized input);
+// pointer-leave is a fallback.
 // Items are data-driven:
 //   { label, type: "bool"|"num"|"cycle", get: fn, set: fn(v),
 //     min, max, step, values: [..], suffix }
-// bool and cycle actions apply live, persist via the widget, and close
-// the menu; steppers keep it open for repeated clicks.
 PopupWindow {
     id: menu
 
     property var anchorWidget: null
     property var items: []
     property string title: "Options"
+    property string barPosition: "bottom"   // hosting bar's position
+    property int margin: 6                 // float gap between bar and menu
 
-    readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
+    // Hyprland outline (live)
+    property real outlineWidth: 2
+    property var outlineColors: ["#ee26a269", "#ee2ec27e"]
+    property real outlineAngle: 45
 
     visible: false
     implicitWidth: Style.space(240)
     implicitHeight: menuColumn.implicitHeight + Style.spacing.popupPadding * 2
     color: "transparent"
 
+    // ---- click-off dismissal: transparent full-screen catcher ----
+    PanelWindow {
+        id: clickCatcher
+        visible: false
+        anchors { top: true; bottom: true; left: true; right: true }
+        color: "transparent"
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "swango-meter-menu-catcher"
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: menu.closeMenu("catcher")
+        }
+    }
+
     property bool pointerEntered: false
 
     function openMenu() {
         leaveTimer.stop()
+        clickCatcher.visible = true
         visible = true
     }
 
     function closeMenu(reason) {
         if (reason) console.log("METERMENU close:", reason)
         visible = false
+        clickCatcher.visible = false
         leaveTimer.stop()
         pointerEntered = false
     }
@@ -50,18 +79,91 @@ PopupWindow {
         onTriggered: menu.closeMenu("leave")
     }
 
+    // ---- anchoring (Ui.PopupCard pattern) ----
+    readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
+
     anchor {
-        item: anchorWidget
+        id: popupAnchor
+        window: menu.anchorWindow
+        adjustment: PopupAdjustment.Slide
         edges: Edges.Top | Edges.Left
-        gravity: Edges.Bottom | Edges.Left
+        gravity: Edges.Bottom | Edges.Right
+        rect.width: 1
+        rect.height: 1
+
+        onAnchoring: {
+            if (!menu.anchorWidget || !menu.anchorWindow) return
+
+            const target = menu.anchorWidget
+            const popupWidth = menu.implicitWidth
+            const popupHeight = menu.implicitHeight
+            let localX = target.width / 2 - popupWidth / 2
+            let localY = target.height + menu.margin
+
+            if (menu.barPosition === "bottom") {
+                localY = -popupHeight - menu.margin
+            } else if (menu.barPosition === "left") {
+                localX = target.width + menu.margin
+                localY = target.height / 2 - popupHeight / 2
+            } else if (menu.barPosition === "right") {
+                localX = -popupWidth - menu.margin
+                localY = target.height / 2 - popupHeight / 2
+            }
+
+            const point = menu.anchorWindow.contentItem.mapFromItem(target, localX, localY)
+
+            if (menu.barPosition === "top" || menu.barPosition === "bottom") {
+                point.x = Math.max(menu.margin, Math.min(point.x, menu.anchorWindow.width - popupWidth - menu.margin))
+            } else {
+                point.y = Math.max(menu.margin, Math.min(point.y, menu.anchorWindow.height - popupHeight - menu.margin))
+            }
+
+            popupAnchor.rect.x = Math.round(point.x)
+            popupAnchor.rect.y = Math.round(point.y)
+        }
     }
 
+    // ---- Hyprland outline values (live) ----
+    property var outlineQuery: Process {
+        command: ["bash", "-c",
+            "echo BS $(hyprctl getoption general:border_size 2>/dev/null | head -1); " +
+            "echo AB $(hyprctl getoption general:col.active_border 2>/dev/null | head -1)"]
+        running: true
+        stdout: SplitParser {
+            onRead: function(data) {
+                const line = String(data)
+                const bs = line.match(/^BS int:\s*(\d+)/)
+                if (bs) menu.outlineWidth = parseInt(bs[1], 10)
+                const grad = line.match(/^AB gradient data:\s*([0-9a-fA-F]{8}(?:\s+[0-9a-fA-F]{8})*)\s+(\d+)deg/)
+                if (grad) {
+                    menu.outlineColors = grad[1].trim().split(/\s+/).map(c => "#" + c)
+                    menu.outlineAngle = parseInt(grad[2], 10)
+                } else {
+                    const flat = line.match(/^AB rgb\(([0-9a-fA-F]{6})\)/)
+                    if (flat) {
+                        menu.outlineColors = ["#ff" + flat[1], "#ff" + flat[1]]
+                        menu.outlineAngle = 0
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- card ----
     Rectangle {
         anchors.fill: parent
         radius: Style.cornerRadius
         color: Color.popups.background
-        border.color: Color.popups.border
-        border.width: Math.max(1, Style.space(2))
+        border.width: 0
+
+        CavaOutlineBorder {
+            anchors.fill: parent
+            z: 100
+            borderWidth: menu.outlineWidth
+            colors: menu.outlineColors
+            gradientAngle: menu.outlineAngle
+            radius: Style.cornerRadius
+        }
 
         HoverHandler {
             id: menuHover
@@ -79,7 +181,7 @@ PopupWindow {
         Column {
             id: menuColumn
             anchors.fill: parent
-            anchors.margins: Style.spacing.popupPadding
+            anchors.margins: Style.spacing.popupPadding + menu.outlineWidth
             spacing: 2
 
             // Section-header style title (see Ui.PanelSectionHeader)
@@ -133,7 +235,6 @@ PopupWindow {
                         Behavior on color { ColorAnimation { duration: 100 } }
 
                         Rectangle {
-                            id: knob
                             width: parent.height - Style.space(4)
                             height: width
                             radius: parent.radius > 0 ? width / 2 : Math.max(2, Style.cornerRadius / 2)
