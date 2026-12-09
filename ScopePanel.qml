@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons as Commons
-import "CavaOutlineBorder.qml" as OB
 
 // Oscilloscope panel — ported from Brian Rook's silly.py "Lab Bench" edition
 // (test6.py canonical). Dual stacked stereo traces by default (L top, R bottom,

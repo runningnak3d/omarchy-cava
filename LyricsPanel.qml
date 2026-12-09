@@ -5,7 +5,6 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Commons as Commons
-import "CavaOutlineBorder.qml" as OB
 
 // Lyrics panel — opens from a click on the cover art in NowPlayingPanel.
 // Fetches from LRCLIB, displays time-synced lyrics with auto-scroll and
