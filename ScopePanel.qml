@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import qs.Commons
+import qs.Commons as Commons
 import "CavaOutlineBorder.qml" as OB
 
 // Oscilloscope panel — ported from Brian Rook's silly.py "Lab Bench" edition
@@ -55,8 +55,8 @@ PopupWindow {
     property real outlineAngle: 45
 
     visible: false
-    implicitWidth: Style.space(520)
-    implicitHeight: Style.space(480)
+    implicitWidth: Commons.Style.space(520)
+    implicitHeight: Commons.Style.space(480)
     color: "transparent"
 
     function openPanel() {
@@ -123,7 +123,7 @@ PopupWindow {
 
     readonly property color traceColor: tintEnabled
         ? Qt.rgba(panel.tintR / 255, panel.tintG / 255, panel.tintB / 255, 1.0)
-        : Color.accent
+        : Commons.Color.accent
 
     readonly property var anchorWindow: anchorWidget ? anchorWidget.QsWindow.window : null
 
@@ -232,8 +232,8 @@ PopupWindow {
     Rectangle {
         id: card
         anchors.fill: parent
-        radius: Style.cornerRadius
-        color: Color.popups.background
+        radius: Commons.Style.cornerRadius
+        color: Commons.Color.popups.background
         border.width: 0
 
         CavaOutlineBorder {
@@ -242,7 +242,7 @@ PopupWindow {
             borderWidth: panel.outlineWidth
             colors: panel.outlineColors
             gradientAngle: panel.outlineAngle
-            radius: Style.cornerRadius
+            radius: Commons.Style.cornerRadius
         }
 
         // Close button (×) — absolutely anchored to the card corner.
@@ -252,16 +252,16 @@ PopupWindow {
             id: scopeClose
             anchors.top: parent.top
             anchors.right: parent.right
-            width: Style.space(26)
-            height: Style.space(26)
+            width: Commons.Style.space(26)
+            height: Commons.Style.space(26)
             z: 300
 
             Text {
                 anchors.centerIn: parent
                 text: "×"
-                color: scopeCloseHover.containsMouse ? Color.accent : Qt.darker(Color.muted, 1.0)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.subtitle
+                color: scopeCloseHover.containsMouse ? Commons.Color.accent : Qt.darker(Commons.Color.muted, 1.0)
+                font.family: Commons.Style.font.family
+                font.pixelSize: Commons.Style.font.subtitle
                 font.bold: true
             }
 
@@ -296,62 +296,62 @@ PopupWindow {
 
         Column {
             anchors.fill: parent
-            anchors.margins: Style.spacing.popupPadding + panel.outlineWidth
-            spacing: Style.space(6)
+            anchors.margins: Commons.Style.spacing.popupPadding + panel.outlineWidth
+            spacing: Commons.Style.space(6)
 
             // Row 1: status + close (close ALWAYS visible)
             Row {
                 width: parent.width
-                spacing: Style.space(10)
+                spacing: Commons.Style.space(10)
 
                 Text {
                     id: trigLabel
                     text: panel.triggered ? "TRIG" : "FREE"
-                    color: panel.triggered ? Color.accent : Qt.darker(Color.muted, 1.2)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
+                    color: panel.triggered ? Commons.Color.accent : Qt.darker(Commons.Color.muted, 1.2)
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.caption
                     font.bold: true
                 }
 
                 Text {
                     id: freqLabel
                     text: panel.freq > 0 ? panel.freq.toFixed(0) + " Hz" : "—"
-                    color: Qt.darker(Color.popups.text, 1.4)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
+                    color: Qt.darker(Commons.Color.popups.text, 1.4)
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.caption
                 }
 
                 Text {
                     id: lvlLabel
                     text: "T" + panel.trigLevel.toFixed(2) + " H" + panel.trigHyst.toFixed(3)
-                    color: Qt.darker(Color.muted, 1.4)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
+                    color: Qt.darker(Commons.Color.muted, 1.4)
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.caption
                 }
 
-                Item { width: Math.max(4, parent.width - trigLabel.implicitWidth - freqLabel.implicitWidth - lvlLabel.implicitWidth - gainLabel.implicitWidth - agcLabel.implicitWidth - Style.space(30)); height: 1 }
+                Item { width: Math.max(4, parent.width - trigLabel.implicitWidth - freqLabel.implicitWidth - lvlLabel.implicitWidth - gainLabel.implicitWidth - agcLabel.implicitWidth - Commons.Style.space(30)); height: 1 }
 
                 Text {
                     id: agcLabel
                     text: panel.agcEnabled ? "AGC ×" + panel.agcGain.toFixed(1) : ""
-                    color: Color.accent
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
+                    color: Commons.Color.accent
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.caption
                 }
 
                 Text {
                     id: gainLabel
                     text: "×" + panel.gain.toFixed(1)
-                    color: Color.popups.text
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
+                    color: Commons.Color.popups.text
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.caption
                 }
             }
 
             // Row 2: option toggles (test6.py keybind equivalents)
             Row {
                 width: parent.width
-                spacing: Style.space(7)
+                spacing: Commons.Style.space(7)
 
                 ToggleText {
                     label: "CH:" + panel.trigChan
@@ -481,7 +481,7 @@ PopupWindow {
             Item {
                 id: scopeArea
                 width: parent.width
-                height: parent.height - statusCol.implicitHeight - hintLabel.implicitHeight - Style.space(18)
+                height: parent.height - statusCol.implicitHeight - hintLabel.implicitHeight - Commons.Style.space(18)
                 clip: true
 
                 // Dual stacked: L top, R bottom (test6.py default layout)
@@ -498,7 +498,7 @@ PopupWindow {
                         chanLabel: "L"
                     }
 
-                    Rectangle { width: parent.width; height: 1; color: Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.25) }
+                    Rectangle { width: parent.width; height: 1; color: Qt.rgba(Commons.Color.muted.r, Commons.Color.muted.g, Commons.Color.muted.b, 0.25) }
 
                     ScopeCanvas {
                         id: canvasR
@@ -529,7 +529,7 @@ PopupWindow {
 
                         if (panel.phosEnabled && !canvasXY.phosReset) {
                             ctx.reset()
-                            ctx.fillStyle = Qt.rgba(Color.popups.background.r, Color.popups.background.g, Color.popups.background.b, 0.35)
+                            ctx.fillStyle = Qt.rgba(Commons.Color.popups.background.r, Commons.Color.popups.background.g, Commons.Color.popups.background.b, 0.35)
                             ctx.fillRect(0, 0, w, h)
                         } else {
                             ctx.reset()
@@ -538,7 +538,7 @@ PopupWindow {
                         }
 
                         // Graticule
-                        ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.22)
+                        ctx.strokeStyle = Qt.rgba(Commons.Color.muted.r, Commons.Color.muted.g, Commons.Color.muted.b, 0.22)
                         ctx.lineWidth = 1
                         for (let gx = 1; gx < 10; gx++) {
                             const x = Math.round((w / 10) * gx) + 0.5
@@ -549,7 +549,7 @@ PopupWindow {
                             ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke()
                         }
                         // Crosshair axes
-                        ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.4)
+                        ctx.strokeStyle = Qt.rgba(Commons.Color.muted.r, Commons.Color.muted.g, Commons.Color.muted.b, 0.4)
                         ctx.beginPath()
                         ctx.moveTo(Math.round(w/2)+0.5, 0); ctx.lineTo(Math.round(w/2)+0.5, h)
                         ctx.moveTo(0, Math.round(h/2)+0.5); ctx.lineTo(w, Math.round(h/2)+0.5)
@@ -573,8 +573,8 @@ PopupWindow {
                             ctx.stroke()
                         }
 
-                        ctx.fillStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.9)
-                        ctx.font = Style.font.caption + "px " + Style.font.family
+                        ctx.fillStyle = Qt.rgba(Commons.Color.muted.r, Commons.Color.muted.g, Commons.Color.muted.b, 0.9)
+                        ctx.font = Commons.Style.font.caption + "px " + Commons.Style.font.family
                         ctx.textAlign = "left"
                         ctx.fillText("XY · L→x R→y", 4, h - 4)
                     }
@@ -592,16 +592,16 @@ PopupWindow {
                 id: hintLabel
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "scroll: gain · ctrl: level · shift: hyst · alt: cycles · WIN: window · dbl-click: reset"
-                color: Qt.darker(Color.muted, 1.3)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
+                color: Qt.darker(Commons.Color.muted, 1.3)
+                font.family: Commons.Style.font.family
+                font.pixelSize: Commons.Style.font.caption
             }
         }
 
         Column {
             id: statusCol
             visible: false
-            Text { font.pixelSize: Style.font.caption; text: "X" }
+            Text { font.pixelSize: Commons.Style.font.caption; text: "X" }
         }
     }
 
@@ -628,7 +628,7 @@ PopupWindow {
 
             if (panel.phosEnabled && !scopeCanvasComp.phosReset) {
                 ctx.reset()
-                ctx.fillStyle = Qt.rgba(Color.popups.background.r, Color.popups.background.g, Color.popups.background.b, 0.35)
+                ctx.fillStyle = Qt.rgba(Commons.Color.popups.background.r, Commons.Color.popups.background.g, Commons.Color.popups.background.b, 0.35)
                 ctx.fillRect(0, 0, w, h)
             } else {
                 ctx.reset()
@@ -637,14 +637,14 @@ PopupWindow {
             }
 
             // Graticule: 10 cols × 2 rows per half-display
-            ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.22)
+            ctx.strokeStyle = Qt.rgba(Commons.Color.muted.r, Commons.Color.muted.g, Commons.Color.muted.b, 0.22)
             ctx.lineWidth = 1
             for (let gx = 1; gx < 10; gx++) {
                 const x = Math.round((w / 10) * gx) + 0.5
                 ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke()
             }
             // Center line (0V) — brighter
-            ctx.strokeStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.4)
+            ctx.strokeStyle = Qt.rgba(Commons.Color.muted.r, Commons.Color.muted.g, Commons.Color.muted.b, 0.4)
             ctx.beginPath()
             ctx.moveTo(0, Math.round(mid) + 0.5)
             ctx.lineTo(w, Math.round(mid) + 0.5)
@@ -711,15 +711,15 @@ PopupWindow {
 
                 // Channel tag
                 ctx.fillStyle = Qt.rgba(col.r, col.g, col.b, 0.8)
-                ctx.font = "bold " + Style.font.caption + "px " + Style.font.family
+                ctx.font = "bold " + Commons.Style.font.caption + "px " + Commons.Style.font.family
                 ctx.textAlign = "left"
                 ctx.fillText(chanLabel, 4, 12)
             }
 
             // Graticule labels on bottom canvas only
             if (showLabels) {
-                ctx.fillStyle = Qt.rgba(Color.muted.r, Color.muted.g, Color.muted.b, 0.9)
-                ctx.font = Style.font.caption + "px " + Style.font.family
+                ctx.fillStyle = Qt.rgba(Commons.Color.muted.r, Commons.Color.muted.g, Commons.Color.muted.b, 0.9)
+                ctx.font = Commons.Style.font.caption + "px " + Commons.Style.font.family
                 const msDiv = panel.winMs > 0 ? (panel.winMs / 10) : 0
                 ctx.textAlign = "left"
                 ctx.fillText(msDiv > 0 ? (msDiv >= 1 ? msDiv.toFixed(1) + " ms/div" : (msDiv * 1000).toFixed(0) + " µs/div") : "—", 4, h - 4)
@@ -738,12 +738,12 @@ PopupWindow {
         property bool tinted: false
 
         text: label
-        color: !active ? Qt.darker(Color.muted, 1.0)
+        color: !active ? Qt.darker(Commons.Color.muted, 1.0)
              : tinted ? panel.traceColor
-             : accentWhenActive ? Color.accent
-             : Color.popups.text
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
+             : accentWhenActive ? Commons.Color.accent
+             : Commons.Color.popups.text
+        font.family: Commons.Style.font.family
+        font.pixelSize: Commons.Style.font.caption
         font.bold: active
 
         signal clicked()

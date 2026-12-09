@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
-import qs.Commons
+import qs.Commons as Commons
 
 // Cava Braille Meter — native QML port of Brian Rook's waybar cava_waybar30.py
 // (braille-grid renderer: 2 mini-bars per cell, peak dots, attack/hold/fall
@@ -51,6 +51,11 @@ Item {
     // ---- persisted options (right-click menu; ~/.config/swango-meters/) ----
     property string instanceId: "default"
     readonly property string settingsPath: Quickshell.env("HOME") + "/.config/swango-meters/cava.json"
+
+    // The host bar tucks below the edge when idle; an open panel or menu
+    // holds it out so the popup never slides away mid-use.
+    readonly property bool menuOpen: nowPlaying.visible || lyricsPanel.visible
+        || scopePanel.visible || optionsMenu.visible
 
     function loadSettings(text) {
         try {
@@ -120,8 +125,8 @@ Item {
     }
 
     function buildThemeGrad(n) {
-        const a = Color.accent;
-        const base = Color.background;
+        const a = Commons.Color.accent;
+        const base = Commons.Color.background;
         const out = [];
         for (let i = 0; i < n; i++) {
             const t = i / (n - 1);

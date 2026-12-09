@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
-import qs.Commons
+import qs.Commons as Commons
 
 // Right-click options menu for bar meter widgets (cava flavor).
 // Design language follows the shell's panels: section-header title,
@@ -33,8 +33,8 @@ PopupWindow {
     property real outlineAngle: 45
 
     visible: false
-    implicitWidth: Style.space(240)
-    implicitHeight: menuColumn.implicitHeight + Style.spacing.popupPadding * 2
+    implicitWidth: Commons.Style.space(240)
+    implicitHeight: menuColumn.implicitHeight + Commons.Style.spacing.popupPadding * 2
     color: "transparent"
 
     // ---- click-off dismissal: transparent full-screen catcher ----
@@ -152,8 +152,8 @@ PopupWindow {
     // ---- card ----
     Rectangle {
         anchors.fill: parent
-        radius: Style.cornerRadius
-        color: Color.popups.background
+        radius: Commons.Style.cornerRadius
+        color: Commons.Color.popups.background
         border.width: 0
 
         CavaOutlineBorder {
@@ -162,7 +162,7 @@ PopupWindow {
             borderWidth: menu.outlineWidth
             colors: menu.outlineColors
             gradientAngle: menu.outlineAngle
-            radius: Style.cornerRadius
+            radius: Commons.Style.cornerRadius
         }
 
         HoverHandler {
@@ -181,19 +181,19 @@ PopupWindow {
         Column {
             id: menuColumn
             anchors.fill: parent
-            anchors.margins: Style.spacing.popupPadding + menu.outlineWidth
+            anchors.margins: Commons.Style.spacing.popupPadding + menu.outlineWidth
             spacing: 2
 
             // Section-header style title (see Ui.PanelSectionHeader)
             Text {
                 text: menu.title.toUpperCase()
-                color: Qt.darker(Color.popups.text, 1.4)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
+                color: Qt.darker(Commons.Color.popups.text, 1.4)
+                font.family: Commons.Style.font.family
+                font.pixelSize: Commons.Style.font.caption
                 font.bold: true
                 font.letterSpacing: 1.2
-                leftPadding: Style.space(8)
-                bottomPadding: Style.space(6)
+                leftPadding: Commons.Style.space(8)
+                bottomPadding: Commons.Style.space(6)
             }
 
             Repeater {
@@ -201,10 +201,10 @@ PopupWindow {
 
                 delegate: Rectangle {
                     width: menuColumn.width
-                    height: Style.space(36)
-                    radius: Style.cornerRadius
+                    height: Commons.Style.space(36)
+                    radius: Commons.Style.cornerRadius
                     color: rowHover.hovered
-                        ? Qt.rgba(Color.popups.text.r, Color.popups.text.g, Color.popups.text.b, 0.08)
+                        ? Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.08)
                         : "transparent"
 
                     HoverHandler {
@@ -214,35 +214,35 @@ PopupWindow {
 
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: Style.space(12)
+                        anchors.leftMargin: Commons.Style.space(12)
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.label
-                        color: Color.popups.text
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.body
+                        color: Commons.Color.popups.text
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.body
                     }
 
                     // Pill switch (see Ui.Toggle: pill on round themes)
                     Rectangle {
                         visible: modelData.type === "bool"
                         anchors.right: parent.right
-                        anchors.rightMargin: Style.space(12)
+                        anchors.rightMargin: Commons.Style.space(12)
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Style.space(30)
-                        height: Style.space(17)
-                        radius: Style.cornerRadius > 0 ? height / 2 : Math.max(2, Style.cornerRadius)
-                        color: modelData.get() ? Color.popups.text : Qt.darker(Color.muted, 1.2)
+                        width: Commons.Style.space(30)
+                        height: Commons.Style.space(17)
+                        radius: Commons.Style.cornerRadius > 0 ? height / 2 : Math.max(2, Commons.Style.cornerRadius)
+                        color: modelData.get() ? Commons.Color.popups.text : Qt.darker(Commons.Color.muted, 1.2)
                         Behavior on color { ColorAnimation { duration: 100 } }
 
                         Rectangle {
-                            width: parent.height - Style.space(4)
+                            width: parent.height - Commons.Style.space(4)
                             height: width
-                            radius: parent.radius > 0 ? width / 2 : Math.max(2, Style.cornerRadius / 2)
+                            radius: parent.radius > 0 ? width / 2 : Math.max(2, Commons.Style.cornerRadius / 2)
                             anchors.verticalCenter: parent.verticalCenter
                             x: modelData.get()
-                                ? parent.width - width - Style.space(2)
-                                : Style.space(2)
-                            color: Color.popups.background
+                                ? parent.width - width - Commons.Style.space(2)
+                                : Commons.Style.space(2)
+                            color: Commons.Color.popups.background
                             Behavior on x { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
                         }
                     }
@@ -250,17 +250,17 @@ PopupWindow {
                     Row {
                         visible: modelData.type === "num"
                         anchors.right: parent.right
-                        anchors.rightMargin: Style.space(10)
+                        anchors.rightMargin: Commons.Style.space(10)
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Style.space(10)
+                        spacing: Commons.Style.space(10)
 
                         Text {
                             text: "−"
-                            color: Color.popups.text
-                            font.family: Style.font.family
-                            font.pixelSize: Style.font.subtitle
+                            color: Commons.Color.popups.text
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.subtitle
                             font.bold: true
-                            topPadding: Style.space(2)
+                            topPadding: Commons.Style.space(2)
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
@@ -272,17 +272,17 @@ PopupWindow {
                         }
                         Text {
                             text: (modelData.get() !== undefined ? modelData.get() : "–") + (modelData.suffix || "")
-                            color: Color.popups.text
-                            font.family: Style.font.family
-                            font.pixelSize: Style.font.body
+                            color: Commons.Color.popups.text
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.body
                         }
                         Text {
                             text: "+"
-                            color: Color.popups.text
-                            font.family: Style.font.family
-                            font.pixelSize: Style.font.subtitle
+                            color: Commons.Color.popups.text
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.subtitle
                             font.bold: true
-                            topPadding: Style.space(2)
+                            topPadding: Commons.Style.space(2)
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
@@ -297,12 +297,12 @@ PopupWindow {
                     Text {
                         visible: modelData.type === "cycle"
                         anchors.right: parent.right
-                        anchors.rightMargin: Style.space(12)
+                        anchors.rightMargin: Commons.Style.space(12)
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.get() + "  ▸"
-                        color: Color.popups.text
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.body
+                        color: Commons.Color.popups.text
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.body
                     }
 
                     MouseArea {

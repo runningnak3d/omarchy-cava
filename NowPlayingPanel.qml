@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
-import qs.Commons
+import qs.Commons as Commons
 
 // Now-Playing panel — hover the cava meter to reveal cover art, metadata,
 // and transport controls. Follows the shell's media bar-widget design:
@@ -92,8 +92,8 @@ PopupWindow {
     property real outlineAngle: 45
 
     visible: false
-    implicitWidth: Style.space(320)
-    implicitHeight: contentCol.implicitHeight + Style.spacing.popupPadding * 2 + outlineWidth * 2
+    implicitWidth: Commons.Style.space(320)
+    implicitHeight: contentCol.implicitHeight + Commons.Style.spacing.popupPadding * 2 + outlineWidth * 2
     color: "transparent"
 
     property bool pointerEntered: false
@@ -204,8 +204,8 @@ PopupWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: Style.cornerRadius
-        color: Color.popups.background
+        radius: Commons.Style.cornerRadius
+        color: Commons.Color.popups.background
         border.width: 0
 
         CavaOutlineBorder {
@@ -214,7 +214,7 @@ PopupWindow {
             borderWidth: panel.outlineWidth
             colors: panel.outlineColors
             gradientAngle: panel.outlineAngle
-            radius: Style.cornerRadius
+            radius: Commons.Style.cornerRadius
         }
 
         HoverHandler {
@@ -233,21 +233,21 @@ PopupWindow {
         Column {
             id: contentCol
             anchors.fill: parent
-            anchors.margins: Style.spacing.popupPadding + panel.outlineWidth
-            spacing: Style.space(10)
+            anchors.margins: Commons.Style.spacing.popupPadding + panel.outlineWidth
+            spacing: Commons.Style.space(10)
 
             // Cover art + metadata side by side
             Row {
                 width: parent.width
-                spacing: Style.space(12)
+                spacing: Commons.Style.space(12)
 
                 // Cover art (see Ui media bar-widget: BorderSurface + Image)
                 Rectangle {
                     id: artFrame
-                    width: Style.space(64)
-                    height: Style.space(64)
-                    radius: Style.cornerRadius > 0 ? Style.space(4) : 0
-                    color: Color.muted
+                    width: Commons.Style.space(64)
+                    height: Commons.Style.space(64)
+                    radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
+                    color: Commons.Color.muted
                     clip: true
 
                     // Click cover art -> lyrics panel
@@ -263,7 +263,7 @@ PopupWindow {
 
                     Image {
                         anchors.fill: parent
-                        anchors.margins: Style.space(2)
+                        anchors.margins: Commons.Style.space(2)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         source: panel.artUrl
@@ -275,16 +275,16 @@ PopupWindow {
                         anchors.centerIn: parent
                         visible: panel.artUrl === ""
                         text: "󰝚"
-                        color: Color.popups.text
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.title
+                        color: Commons.Color.popups.text
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.title
                         opacity: 0.5
                     }
                 }
 
                 Column {
-                    width: parent.width - artFrame.width - Style.space(12)
-                    spacing: Style.space(2)
+                    width: parent.width - artFrame.width - Commons.Style.space(12)
+                    spacing: Commons.Style.space(2)
                     anchors.verticalCenter: parent.verticalCenter
 
                     // Title: scrolls horizontally when it overflows
@@ -293,18 +293,29 @@ PopupWindow {
                         height: titleText.implicitHeight
                         clip: true
 
+                        // Measure the unpadded title offline: `text` appends
+                        // scroll padding, so deriving needsScroll from the
+                        // Text's own implicitWidth would loop.
+                        TextMetrics {
+                            id: titleMetrics
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.subtitle
+                            font.bold: true
+                            text: panel.title || "Nothing playing"
+                        }
+
                         Text {
                             id: titleText
-                            text: (panel.title || "Nothing playing") + (needsScroll ? "    " : "")
-                            color: Color.popups.text
-                            font.family: Style.font.family
-                            font.pixelSize: Style.font.subtitle
+                            text: titleMetrics.text + (needsScroll ? "    " : "")
+                            color: Commons.Color.popups.text
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.subtitle
                             font.bold: true
                             textFormat: Text.PlainText
                             x: 0
 
-                            readonly property bool needsScroll: implicitWidth > parent.width
-                            readonly property real scrollRange: needsScroll ? implicitWidth - parent.width : 0
+                            readonly property bool needsScroll: titleMetrics.width > parent.width
+                            readonly property real scrollRange: needsScroll ? titleMetrics.width - parent.width : 0
                             readonly property int scrollDuration: Math.max(4000, scrollRange * 45)
 
                             onTextChanged: {
@@ -329,7 +340,7 @@ PopupWindow {
                             NumberAnimation {
                                 target: titleText
                                 property: "x"
-                                to: -(titleText.scrollRange + Style.space(12))
+                                to: -(titleText.scrollRange + Commons.Style.space(12))
                                 duration: titleText.scrollDuration
                                 easing.type: Easing.Linear
                             }
@@ -338,9 +349,9 @@ PopupWindow {
 
                     Text {
                         text: panel.artist
-                        color: Qt.darker(Color.popups.text, 1.4)
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.body
+                        color: Qt.darker(Commons.Color.popups.text, 1.4)
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.body
                         elide: Text.ElideRight
                         width: parent.width
                         textFormat: Text.PlainText
@@ -349,9 +360,9 @@ PopupWindow {
 
                     Text {
                         text: panel.album
-                        color: Qt.darker(Color.popups.text, 1.6)
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.caption
+                        color: Qt.darker(Commons.Color.popups.text, 1.6)
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.caption
                         elide: Text.ElideRight
                         width: parent.width
                         textFormat: Text.PlainText
@@ -365,14 +376,14 @@ PopupWindow {
             Column {
                 visible: panel.activePlayer && (panel.activePlayer.length || 0) > 0
                 width: parent.width
-                spacing: Style.space(3)
+                spacing: Commons.Style.space(3)
 
                 Rectangle {
                     id: progressTrack
                     width: parent.width
-                    height: Style.space(4)
+                    height: Commons.Style.space(4)
                     radius: height / 2
-                    color: Qt.darker(Color.muted, 1.3)
+                    color: Qt.darker(Commons.Color.muted, 1.3)
                     clip: true
 
                     Rectangle {
@@ -387,30 +398,36 @@ PopupWindow {
                         width: progressTrack.width * frac
                         height: progressTrack.height
                         radius: progressTrack.radius
-                        color: Color.accent
+                        color: Commons.Color.accent
                         Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.Linear } }
                     }
                 }
 
-                Row {
+                // Elapsed left, total right. A plain Item rather than a Row:
+                // Row is a positioner and forbids horizontal anchors on its
+                // children, so the old right-anchor on the total never held.
+                Item {
                     width: parent.width
+                    height: timeElapsed.implicitHeight
 
                     Text {
+                        id: timeElapsed
                         text: panel.activePlayer && panel.activePlayer.positionSupported
                             && (panel.activePlayer.length || 0) > 0
                             ? formatTime(panel.trackedPosition) : "—:—"
-                        color: Qt.darker(Color.popups.text, 1.5)
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.caption
+                        color: Qt.darker(Commons.Color.popups.text, 1.5)
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.caption
+                        anchors.left: parent.left
                     }
-                    Item { width: parent.width - timeElapsed.implicitWidth - timeTotal.implicitWidth; height: 1 }
+
                     Text {
                         id: timeTotal
                         text: panel.activePlayer && panel.activePlayer.lengthSupported
                             ? formatTime(panel.activePlayer.length || 0) : "0:00"
-                        color: Qt.darker(Color.popups.text, 1.5)
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.caption
+                        color: Qt.darker(Commons.Color.popups.text, 1.5)
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.caption
                         anchors.right: parent.right
                     }
                 }
@@ -419,14 +436,14 @@ PopupWindow {
             // Transport controls (matching the shell's media bar-widget)
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Style.space(16)
+                spacing: Commons.Style.space(16)
 
                 // Previous (󰒮)
                 Text {
                     text: "󰒮"
-                    color: panel.activePlayer && panel.activePlayer.canGoPrevious ? Color.popups.text : Qt.darker(Color.muted, 1.5)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.title
+                    color: panel.activePlayer && panel.activePlayer.canGoPrevious ? Commons.Color.popups.text : Qt.darker(Commons.Color.muted, 1.5)
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.title
                     opacity: panel.activePlayer && panel.activePlayer.canGoPrevious ? 1.0 : 0.4
 
                     MouseArea {
@@ -439,9 +456,9 @@ PopupWindow {
                 // Play/Pause (󰏤 / 󰐊)
                 Text {
                     text: panel.isPlaying ? "󰏤" : "󰐊"
-                    color: Color.popups.text
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.title
+                    color: Commons.Color.popups.text
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.title
                     opacity: panel.activePlayer && (panel.activePlayer.canTogglePlaying || panel.activePlayer.canPlay || panel.activePlayer.canPause) ? 1.0 : 0.4
 
                     MouseArea {
@@ -454,9 +471,9 @@ PopupWindow {
                 // Next (󰒭)
                 Text {
                     text: "󰒭"
-                    color: panel.activePlayer && panel.activePlayer.canGoNext ? Color.popups.text : Qt.darker(Color.muted, 1.5)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.title
+                    color: panel.activePlayer && panel.activePlayer.canGoNext ? Commons.Color.popups.text : Qt.darker(Commons.Color.muted, 1.5)
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.title
                     opacity: panel.activePlayer && panel.activePlayer.canGoNext ? 1.0 : 0.4
 
                     MouseArea {
