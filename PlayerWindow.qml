@@ -21,6 +21,7 @@ FloatingWindow {
     property var currentTrack: null
     property bool playing: false
     property bool videoMode: false
+    property real playerVolume: 100
     property int queueCount: 0
 
     // view state
@@ -77,8 +78,15 @@ FloatingWindow {
             currentTrack = data.current
             playing = data.playing
             videoMode = data.video
+            playerVolume = (typeof data.volume === "number" && data.volume >= 0)
+                ? data.volume : 100
             queueCount = data.queue_count || 0
         })
+    }
+
+    function setVolume(level) {
+        playerVolume = level
+        api.post("/api/volume", {level: Math.round(level)}, function() {})
     }
 
     function refreshQueue() {
@@ -1213,6 +1221,28 @@ FloatingWindow {
                             onClicked: if (window.activePlayer && window.activePlayer.canGoNext)
                                            window.activePlayer.next()
                         }
+                    }
+
+                    // volume — always visible, so a silent player is
+                    // never a mystery
+                    Slider {
+                        width: Commons.Style.space(110)
+                        height: Commons.Style.space(24)
+                        anchors.verticalCenter: parent.verticalCenter
+                        from: 0
+                        to: 100
+                        value: window.playerVolume
+                        onMoved: window.setVolume(value)
+                    }
+                    Text {
+                        width: Commons.Style.space(34)
+                        text: Math.round(window.playerVolume) + "%"
+                        color: window.playerVolume < 5
+                            ? Commons.Color.accent   // loud warning when silent
+                            : Qt.darker(Commons.Color.popups.text, 1.6)
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.caption
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                 }
             }
