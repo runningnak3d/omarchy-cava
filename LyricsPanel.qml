@@ -140,6 +140,10 @@ PopupWindow {
         }
 
         if (service && player) {
+            // Force a re-fetch on every open: a background bake may have
+            // completed since this track's lyrics were last fetched.
+            // (Cheap: in-memory cache hit + one localhost re-check.)
+            service.currentKey = ""
             service.fetch(player.trackArtist || "", player.trackTitle || "",
                           player.trackAlbum || "", service.trackUrlOf(player))
             // Restore per-track sync offset
