@@ -202,6 +202,7 @@ PopupWindow {
 
     function closePanel(reason) {
         if (reason) console.log("CAVAPANEL close:", reason)
+        if (searchInput) searchInput.focus = false   // releases the keyboard grab
         visible = false
         leaveTimer.stop()
         pointerEntered = false
@@ -306,13 +307,22 @@ PopupWindow {
                 if (hovered) {
                     panel.pointerEntered = true
                     leaveTimer.stop()
-                } else if (panel.pointerEntered && panel.visible
-                           && !panel.searchInput.activeFocus) {
-                    // typing in the search box keeps the panel up even if
-                    // the pointer wanders off it
+                } else if (panel.pointerEntered && panel.visible) {
                     leaveTimer.restart()
                 }
             }
+        }
+
+        // Keyboard for the search box: Hyprland routes keystrokes only to
+        // focused windows, and a hovered popup has none — the caret would
+        // show while typing lands elsewhere. While the search input holds
+        // focus, grab keyboard for the panel (the shell's PopupCard
+        // pattern); clicking anywhere off the panel clears the grab and
+        // blurs the input.
+        HyprlandFocusGrab {
+            active: searchInput.activeFocus
+            windows: panel.anchorWindow ? [panel, panel.anchorWindow] : [panel]
+            onCleared: searchInput.focus = false
         }
 
         Column {
