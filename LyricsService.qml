@@ -284,6 +284,28 @@ QtObject {
         xhr.send()
     }
 
+    // Load a URL in the browser: the daemon navigates the EXISTING
+    // YouTube tab when Firefox runs with --marionette; otherwise it says
+    // "new-tab" and the caller falls back to xdg-open. Callback gets the
+    // method ("tab" | "new-tab").
+    function playUrl(url, callback) {
+        const xhr = new XMLHttpRequest()
+        xhr.open("POST", localApiBase + "/api/play")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            let method = "new-tab"
+            try {
+                if (xhr.status === 200) {
+                    const data = JSON.parse(xhr.responseText)
+                    if (data.method) method = data.method
+                }
+            } catch (e) { /* daemon down */ }
+            if (callback) callback(method)
+        }
+        xhr.send(JSON.stringify({url: url}))
+    }
+
     // Media duration lookup via the daemon (yt-dlp metadata). Firefox
     // withholds mpris:length while playing, so the panels can't always
     // get a true length from MPRIS — one lookup per URL, callbacks
