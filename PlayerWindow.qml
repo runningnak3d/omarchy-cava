@@ -142,16 +142,18 @@ FloatingWindow {
         })
     }
 
-    function playTrack(id) {
+    function playTrack(track) {
+        const t = typeof track === "string" ? {id: track} : track
         busy = "starting…"
-        api.post("/api/queue", {track_id: id, play_now: true}, function(status, data) {
+        api.post("/api/queue", {track: t, play_now: true}, function(status, data) {
             busy = status === 200 ? "" : "play failed"
             refreshQueue(); refreshPlayer()
         })
     }
 
-    function queueTrack(id) {
-        api.post("/api/queue", {track_id: id}, function(status) {
+    function queueTrack(track) {
+        const t = typeof track === "string" ? {id: track} : track
+        api.post("/api/queue", {track: t}, function(status) {
             if (status === 200) refreshQueue()
         })
     }
@@ -186,11 +188,17 @@ FloatingWindow {
         api.post("/api/track/" + track.id + "/favorite", {value: value},
                  function() {
                      track.favorite = value
+                     // JS-array models don't notify on item mutation —
+                     // rebuild the arrays so the icons actually flip
+                     searchResults = searchResults.map(function(t) {
+                         return t.id === track.id
+                             ? Object.assign({}, t, {favorite: value}) : t
+                     })
+                     libraryTracks = libraryTracks.map(function(t) {
+                         return t.id === track.id
+                             ? Object.assign({}, t, {favorite: value}) : t
+                     })
                      if (cb) cb()
-                     if (view === "library" || view === "search") {
-                         // reflect in current lists
-                         if (view === "library") refreshLibrary()
-                     }
                  })
     }
 
@@ -932,7 +940,7 @@ FloatingWindow {
                                             MouseArea {
                                                 anchors.fill: parent
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: window.playTrack(modelData.id)
+                                                onClicked: window.playTrack(modelData)
                                             }
                                         }
                                         Text {
@@ -1099,7 +1107,7 @@ FloatingWindow {
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: window.playTrack(modelData.id)
+                                            onClicked: window.playTrack(modelData)
                                         }
                                     }
                                     Text {
@@ -1111,7 +1119,7 @@ FloatingWindow {
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: window.queueTrack(modelData.id)
+                                            onClicked: window.queueTrack(modelData)
                                         }
                                     }
                                     Text {
@@ -1313,31 +1321,38 @@ FloatingWindow {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: window.playTrack(modelData.id)
+                        onClicked: window.playTrack(modelData)
                     }
                 }
                 Text {
-                    text: "＋"
-                    color: Commons.Color.popups.text
-                    opacity: 0.8
+                    text: "+"
+                    color: queueHover.containsMouse ? Commons.Color.accent
+                        : Commons.Color.popups.text
+                    opacity: 0.85
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: Commons.Style.font.family
-                    font.pixelSize: Commons.Style.font.body
+                    font.pixelSize: Commons.Style.font.title
+                    font.bold: true
                     MouseArea {
+                        id: queueHover
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: window.queueTrack(modelData.id)
+                        onClicked: window.queueTrack(modelData)
                     }
                 }
                 Text {
                     text: "☰"
-                    color: Commons.Color.popups.text
-                    opacity: 0.8
+                    color: pickHover.containsMouse ? Commons.Color.accent
+                        : Commons.Color.popups.text
+                    opacity: 0.85
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: Commons.Style.font.family
                     font.pixelSize: Commons.Style.font.body
                     MouseArea {
+                        id: pickHover
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: window.pickerTrack = modelData
                     }
@@ -1347,11 +1362,24 @@ FloatingWindow {
     }
 
     // ---- playlist picker overlay ----
+    // Dim scrim over everything: click anywhere outside to dismiss.
+    Rectangle {
+        visible: window.pickerTrack !== null
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.45)
+        z: 190
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: window.pickerTrack = null
+        }
+    }
+
     Rectangle {
         visible: window.pickerTrack !== null
         anchors.centerIn: parent
-        width: Commons.Style.space(260)
-        height: Math.min(Commons.Style.space(300), Commons.Style.space(40) + window.playlists.length * Commons.Style.space(32))
+        width: Commons.Style.space(300)
+        height: pickerCol.implicitHeight + Commons.Style.space(24)
         radius: Commons.Style.cornerRadius
         color: Commons.Color.popups.background
         border.width: 1
@@ -1359,9 +1387,12 @@ FloatingWindow {
         z: 200
 
         Column {
-            anchors.fill: parent
-            anchors.margins: Commons.Style.space(10)
-            spacing: Commons.Style.space(6)
+            id: pickerCol
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: Commons.Style.space(12)
+            spacing: Commons.Style.space(8)
 
             Text {
                 text: "add to playlist"
@@ -1372,37 +1403,146 @@ FloatingWindow {
             }
             Text {
                 width: parent.width
-                text: window.pickerTrack ? (window.pickerTrack.title || "") : ""
+                text: window.pickerTrack ? (window.pickerTrack.title || window.pickerTrack.id) : ""
                 color: Qt.darker(Commons.Color.popups.text, 1.5)
                 font.family: Commons.Style.font.family
                 font.pixelSize: Commons.Style.font.caption
                 elide: Text.ElideRight
             }
 
-            ListView {
+            Rectangle {
                 width: parent.width
-                height: parent.height - Commons.Style.space(56)
+                height: Math.max(Commons.Style.space(96),
+                                 Math.min(Commons.Style.space(200),
+                                          window.playlists.length * Commons.Style.space(32)))
+                radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
+                color: Qt.darker(Commons.Color.muted, 1.1)
                 clip: true
-                model: window.playlists
-                delegate: Text {
-                    width: parent.width
-                    text: "＋ " + modelData.name
-                    color: Commons.Color.popups.text
-                    font.family: Commons.Style.font.family
-                    font.pixelSize: Commons.Style.font.body
-                    elide: Text.ElideRight
 
+                Text {
+                    anchors.centerIn: parent
+                    visible: window.playlists.length === 0
+                    text: "no playlists yet —\ntype a name below to create one"
+                    color: Qt.darker(Commons.Color.popups.text, 1.6)
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.caption
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                ListView {
+                    anchors.fill: parent
+                    visible: window.playlists.length > 0
+                    clip: true
+                    model: window.playlists
+                    delegate: Rectangle {
+                        width: pickerList.width
+                        height: Commons.Style.space(32)
+                        color: plRowHover.containsMouse
+                            ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g,
+                                      Commons.Color.accent.b, 0.12)
+                            : "transparent"
+
+                        Text {
+                            id: pickerList
+                            anchors.left: parent.left
+                            anchors.leftMargin: Commons.Style.space(8)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - Commons.Style.space(16)
+                            text: modelData.name + " (" + modelData.track_count + ")"
+                            color: Commons.Color.popups.text
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.body
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            id: plRowHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (!window.pickerTrack) return
+                                window.api.post("/api/playlists/" + modelData.id + "/tracks",
+                                                {track_id: window.pickerTrack.id}, function(status) {
+                                    window.refreshPlaylists(window.refreshPlaylist)
+                                })
+                                window.pickerTrack = null
+                            }
+                        }
+                    }
+                }
+            }
+
+            // new playlist: type a name, Enter creates it AND adds the track
+            Row {
+                width: parent.width
+                spacing: Commons.Style.space(6)
+
+                Rectangle {
+                    width: parent.width - Commons.Style.space(40)
+                    height: Commons.Style.space(30)
+                    radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
+                    color: Qt.darker(Commons.Color.muted, 1.15)
+                    border.width: newPlField.activeFocus ? 1 : 0
+                    border.color: Commons.Color.accent
+
+                    TextInput {
+                        id: newPlField
+                        anchors.fill: parent
+                        anchors.leftMargin: Commons.Style.space(8)
+                        anchors.rightMargin: Commons.Style.space(8)
+                        color: Commons.Color.popups.text
+                        selectionColor: Commons.Color.accent
+                        selectedTextColor: "#ffffff"
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.body
+                        clip: true
+                        verticalAlignment: TextInput.AlignVCenter
+                        Keys.onEscapePressed: window.pickerTrack = null
+                        onAccepted: {
+                            const name = text.trim()
+                            if (name === "" || !window.pickerTrack) return
+                            window.api.post("/api/playlists", {name: name}, function(status, data) {
+                                if (status !== 200 || !data || !data.playlist) {
+                                    newPlField.text = ""   // probably exists already
+                                    return
+                                }
+                                const plid = data.playlist.id
+                                window.api.post("/api/playlists/" + plid + "/tracks",
+                                                {track_id: window.pickerTrack.id}, function() {
+                                    window.refreshPlaylists(window.refreshPlaylist)
+                                    window.pickerTrack = null
+                                })
+                            })
+                        }
+                    }
+                    Text {
+                        anchors.fill: parent
+                        anchors.leftMargin: Commons.Style.space(8)
+                        visible: newPlField.text === "" && !newPlField.activeFocus
+                        text: "new playlist name…"
+                        color: Qt.darker(Commons.Color.popups.text, 1.7)
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.body
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                Rectangle {
+                    width: Commons.Style.space(34)
+                    height: Commons.Style.space(30)
+                    radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
+                    color: Commons.Color.accent
+                    Text {
+                        anchors.centerIn: parent
+                        text: "＋"
+                        color: "#ffffff"
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.body
+                        font.bold: true
+                    }
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (!window.pickerTrack) return
-                            window.api.post("/api/playlists/" + modelData.id + "/tracks",
-                                            {track_id: window.pickerTrack.id}, function(status) {
-                                window.refreshPlaylists(window.refreshPlaylist)
-                            })
-                            window.pickerTrack = null
-                        }
+                        onClicked: newPlField.accepted()
                     }
                 }
             }
@@ -1412,6 +1552,7 @@ FloatingWindow {
                 color: Qt.darker(Commons.Color.muted, 1.0)
                 font.family: Commons.Style.font.family
                 font.pixelSize: Commons.Style.font.caption
+                anchors.horizontalCenter: parent.horizontalCenter
 
                 MouseArea {
                     anchors.fill: parent
