@@ -28,8 +28,12 @@ QtObject {
     // Hop 0 of the fetch chain; queue jobs for tracks it doesn't know.
     property string localApiBase: "http://127.0.0.1:8741"
     property string currentTrackUrl: ""   // MPRIS xesam:url of the playing track
+    property string currentArtist: ""     // RAW MPRIS metadata of the current
+    property string currentTitle: ""      // fetch — queue keys MUST match
+    property string currentAlbum: ""      // lookup keys exactly
     property var queuedKeys: ({})         // tracks we already queued this session
     property bool baking: false           // a word-level LRC is being generated
+    property bool wordLevel: false        // current lyrics have real word timings
 
     signal lyricsReady()
     signal fetchFailed(string reason)
@@ -105,6 +109,9 @@ QtObject {
         if (key === currentKey) return
 
         currentTrackUrl = trackUrl || ""
+        currentArtist = artist || ""
+        currentTitle = title || ""
+        currentAlbum = album || ""
 
         // Cache hit?
         if (cache[key] !== undefined) {
@@ -115,7 +122,7 @@ QtObject {
             // completed since it was cached — one cheap daemon re-check;
             // a ready word-level LRC replaces the view (and re-renders).
             if (!cache[key].local) {
-                fetchFromLocal(key, artist, title, album, function() {})
+                refreshLocal()
             }
             return
         }
@@ -161,7 +168,7 @@ QtObject {
                     loading = false
                     // Nothing anywhere — queue a pure-STT bake so next play
                     // has word-level lyrics even without known text.
-                    queueLocalBake(key, artist, title, album, currentTrackUrl, "")
+                    queueLocalBake(key, "")
                     fetchFailed("Not found")
                 }
             }
@@ -217,17 +224,19 @@ QtObject {
     }
 
     // Fire-and-forget: ask the daemon to bake a word-level LRC in the
-    // background so it exists next time this track plays.
-    function queueLocalBake(key, artist, title, album, trackUrl, text) {
-        if (!trackUrl || trackUrl.length === 0) return   // no audio source
+    // background so it exists next time this track plays. Keyed by the
+    // RAW current metadata — the same key the daemon is looked up with,
+    // NOT the cleaned LRCLIB-pass values (they'd orphan the bake).
+    function queueLocalBake(key, text) {
+        if (!currentTrackUrl || currentTrackUrl.length === 0) return   // no audio source
         if (queuedKeys[key]) return
         queuedKeys[key] = true
 
         const body = JSON.stringify({
-            artist: artist || "",
-            title: title || "",
-            album: album || "",
-            fileUrl: trackUrl,
+            artist: currentArtist,
+            title: currentTitle,
+            album: currentAlbum,
+            fileUrl: currentTrackUrl,
             transcriptText: text || ""
         })
         const xhr = new XMLHttpRequest()
@@ -235,13 +244,25 @@ QtObject {
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
-            if (xhr.status === 202) {
-                // Daemon accepted the job — surface it in the status line.
-                baking = true
-                console.log("LYRICS local: queued bake for " + key)
-            }
+            try {
+                const data = JSON.parse(xhr.responseText)
+                if (data.status === "queued" || data.status === "pending") {
+                    // Daemon accepted (or is already running) the job —
+                    // surface it in the status line.
+                    baking = true
+                    console.log("LYRICS local: bake " + data.status + " for " + key)
+                }
+            } catch (e) { /* non-JSON response — daemon down */ }
         }
         xhr.send(body)
+    }
+
+    // Periodic re-check while a panel is open: swap in the word-level LRC
+    // as soon as its bake completes. Called by the panel's poll timer.
+    function refreshLocal() {
+        if (!currentKey) return
+        if (cache[currentKey] && cache[currentKey].local) return   // already word-level
+        fetchFromLocal(currentKey, currentArtist, currentTitle, currentAlbum, function() {})
     }
 
     // Extract the media URL (xesam:url) from a Quickshell MPRIS player's
@@ -290,7 +311,7 @@ QtObject {
                                   .filter(function(t) { return t.trim().length > 0 })
                                   .join("\n")
                             : result.plain
-                        queueLocalBake(cacheKey, artist, title, album, currentTrackUrl, officialText)
+                        queueLocalBake(cacheKey, officialText)
                     }
                 } catch (e) {
                     errorMessage = "Parse error: " + e
@@ -303,7 +324,7 @@ QtObject {
                 // pure-STT bake so next play still gets word-level lyrics.
                 notFound = true
                 errorMessage = "HTTP " + xhr.status
-                queueLocalBake(cacheKey, artist, title, album, currentTrackUrl, "")
+                queueLocalBake(cacheKey, "")
                 fetchFailed(errorMessage)
             }
         }
@@ -315,6 +336,7 @@ QtObject {
         plainText = result.plain
         synced = result.synced
         notFound = result.instrumental
+        wordLevel = !!result.local
     }
 
     // Parse LRC format: [mm:ss.xx] text lines. Enhanced LRC (from lyrigen)

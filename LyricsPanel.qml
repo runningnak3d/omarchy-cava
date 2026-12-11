@@ -221,6 +221,20 @@ PopupWindow {
         }
     }
 
+    // Word-level upgrade poll: while the panel is open and the current
+    // lyrics aren't word-level yet, re-check the daemon — a background
+    // bake may have just finished. Swaps in the karaoke LRC live.
+    Timer {
+        interval: 15000
+        running: panel.visible && panel.lyricsService &&
+                 (!panel.lyricsService.synced || !panel.lyricsService.wordLevel)
+        repeat: true
+        onTriggered: {
+            if (panel.lyricsService && panel.lyricsService.refreshLocal)
+                panel.lyricsService.refreshLocal()
+        }
+    }
+
     // Track active line changes -> auto-scroll
     onActiveLineChanged: {
         if (activeLine >= 0 && lyricsService && lyricsService.synced) {
@@ -518,6 +532,43 @@ PopupWindow {
                         font.family: Commons.Style.font.family
                         font.pixelSize: Commons.Style.font.caption
                         anchors.horizontalCenter: parent.horizontalCenter
+                    }
+                }
+
+                // Karaoke mode without synced lyrics yet: dimmed plain text
+                // (or a bake-in-progress note) until word-level sync lands
+                Text {
+                    visible: panel.karaokeMode && panel.lyricsService &&
+                             !panel.lyricsService.synced &&
+                             panel.lyricsService.plainText.length === 0
+                    anchors.centerIn: parent
+                    text: panel.lyricsService && panel.lyricsService.baking
+                        ? "Baking word-level lyrics…\nusually takes about a minute"
+                        : "No synced lyrics yet"
+                    color: Qt.darker(Commons.Color.accent, 1.3)
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.body
+                    font.italic: true
+                    opacity: 0.7
+                    horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
+                }
+
+                ScrollView {
+                    anchors.fill: parent
+                    visible: panel.karaokeMode && panel.lyricsService &&
+                             !panel.lyricsService.synced &&
+                             panel.lyricsService.plainText.length > 0
+
+                    Text {
+                        text: panel.lyricsService ? panel.lyricsService.plainText : ""
+                        color: Qt.darker(Commons.Color.popups.text, 1.3)
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.body
+                        wrapMode: Text.Wrap
+                        width: lyricsView.width
+                        opacity: 0.75
+                        textFormat: Text.PlainText
                     }
                 }
 
