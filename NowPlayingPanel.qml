@@ -71,13 +71,20 @@ PopupWindow {
             const r = results[0]
             panel.searchStatus = "→ " + r.title
             panel.searchUrl = "https://www.youtube.com/watch?v=" + r.id + "&list=RD" + r.id
-            // existing YouTube tab when Marionette is live; else a new tab
-            panel.lyricsService.playUrl(panel.searchUrl, function(method) {
+            // artist/title seed the radio continuation
+            let artist = ""
+            let title = r.title
+            if (r.title.indexOf(" - ") > 0) {
+                artist = r.title.substring(0, r.title.indexOf(" - "))
+                title = r.title.substring(r.title.indexOf(" - ") + 3)
+            }
+            panel.lyricsService.playUrl(panel.searchUrl, title, artist, function(method) {
                 if (method === "new-tab") {
                     searchOpener.running = false
                     searchOpener.running = true
                     panel.searchStatus = "→ " + r.title + " (new tab)"
                 }
+                // "player": music in the built-in mpv player
                 // "tab": the music keeps playing right where it was
             })
         })

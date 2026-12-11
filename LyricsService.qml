@@ -284,11 +284,11 @@ QtObject {
         xhr.send()
     }
 
-    // Load a URL in the browser: the daemon navigates the EXISTING
-    // YouTube tab when Firefox runs with --marionette; otherwise it says
-    // "new-tab" and the caller falls back to xdg-open. Callback gets the
-    // method ("tab" | "new-tab").
-    function playUrl(url, callback) {
+    // Load a URL in the player: the daemon routes to the built-in mpv
+    // player ("player") by default, the EXISTING YouTube tab when
+    // Firefox runs with --marionette ("tab"), or reports "new-tab" and
+    // the caller falls back to xdg-open. Callback gets the method.
+    function playUrl(url, title, artist, callback) {
         const xhr = new XMLHttpRequest()
         xhr.open("POST", localApiBase + "/api/play")
         xhr.setRequestHeader("Content-Type", "application/json")
@@ -303,7 +303,7 @@ QtObject {
             } catch (e) { /* daemon down */ }
             if (callback) callback(method)
         }
-        xhr.send(JSON.stringify({url: url}))
+        xhr.send(JSON.stringify({url: url, title: title || "", artist: artist || ""}))
     }
 
     // Media duration lookup via the daemon (yt-dlp metadata). Firefox
