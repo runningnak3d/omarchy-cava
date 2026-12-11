@@ -47,6 +47,35 @@ PopupWindow {
     // exceed the position; estimates hug it. Never shrink within a track.
     property real trackLength: 0
 
+    // Firefox media search: daemon resolves the query (yt-dlp ytsearch),
+    // xdg-open drops the video into the running browser as a new tab —
+    // no browser automation needed. The RD<id> list param starts a radio
+    // mix from the song, matching how the queue normally rolls.
+    property string searchUrl: ""
+    property string searchStatus: ""
+
+    property var searchOpener: Process {
+        id: searchOpener
+        command: ["xdg-open", panel.searchUrl || "about:blank"]
+    }
+
+    function runSearch() {
+        const q = searchInput.text.trim()
+        if (q.length === 0 || !lyricsService) return
+        searchStatus = "searching…"
+        lyricsService.searchYouTube(q, function(results) {
+            if (!results || results.length === 0) {
+                panel.searchStatus = "no results"
+                return
+            }
+            const r = results[0]
+            panel.searchStatus = "→ " + r.title
+            panel.searchUrl = "https://www.youtube.com/watch?v=" + r.id + "&list=RD" + r.id
+            searchOpener.running = false
+            searchOpener.running = true
+        })
+    }
+
     function updateTrackLength() {
         if (!activePlayer) return
         const raw = activePlayer.length || 0
@@ -277,7 +306,10 @@ PopupWindow {
                 if (hovered) {
                     panel.pointerEntered = true
                     leaveTimer.stop()
-                } else if (panel.pointerEntered && panel.visible) {
+                } else if (panel.pointerEntered && panel.visible
+                           && !panel.searchInput.activeFocus) {
+                    // typing in the search box keeps the panel up even if
+                    // the pointer wanders off it
                     leaveTimer.restart()
                 }
             }
@@ -484,6 +516,80 @@ PopupWindow {
                         font.pixelSize: Commons.Style.font.caption
                         anchors.right: parent.right
                     }
+                }
+            }
+
+            // Search: type a song, Enter plays it in Firefox (new tab,
+            // radio mix from that song). The MPRIS player follows the new
+            // tab automatically and the lyrics bake starts on its own.
+            Column {
+                width: parent.width
+                spacing: Commons.Style.space(4)
+
+                Rectangle {
+                    width: parent.width
+                    height: Commons.Style.space(30)
+                    radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
+                    color: Qt.darker(Commons.Color.muted, 1.15)
+                    border.width: searchInput.activeFocus ? 1 : 0
+                    border.color: Commons.Color.accent
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: Commons.Style.space(8)
+                        anchors.rightMargin: Commons.Style.space(8)
+                        spacing: Commons.Style.space(6)
+
+                        Text {
+                            text: "󰍉"
+                            color: Qt.darker(Commons.Color.popups.text, 1.4)
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.body
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        TextInput {
+                            id: searchInput
+                            width: parent.width - Commons.Style.space(28)
+                            height: parent.height
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: Commons.Color.popups.text
+                            selectionColor: Commons.Color.accent
+                            selectedTextColor: "#ffffff"
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.body
+                            clip: true
+                            verticalAlignment: TextInput.AlignVCenter
+                            placeholderText: "search a song, press Enter…"
+                            placeholderTextColor: Qt.darker(Commons.Color.popups.text, 1.7)
+                            cursorVisible: activeFocus
+                            onActiveFocusChanged: {
+                                // a fresh focus selects all for quick retyping
+                                if (activeFocus) selectAll()
+                                else deselect()
+                            }
+                            onAccepted: panel.runSearch()
+                            Keys.onEscapePressed: focus = false
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: searchInput.forceActiveFocus()
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: panel.searchStatus !== ""
+                    text: panel.searchStatus
+                    color: panel.searchStatus.indexOf("no results") >= 0
+                        ? Qt.darker(Commons.Color.popups.text, 1.5)
+                        : Commons.Color.accent
+                    font.family: Commons.Style.font.family
+                    font.pixelSize: Commons.Style.font.caption
+                    elide: Text.ElideRight
+                    width: parent.width
                 }
             }
 

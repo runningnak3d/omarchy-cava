@@ -265,6 +265,25 @@ QtObject {
         fetchFromLocal(currentKey, currentArtist, currentTitle, currentAlbum, function() {})
     }
 
+    // YouTube search via the daemon (yt-dlp ytsearch). Callback receives
+    // [{id, title, duration}] or null on failure.
+    function searchYouTube(query, callback) {
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", localApiBase + "/api/search?q=" + encodeURIComponent(query))
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            let results = null
+            try {
+                if (xhr.status === 200) {
+                    const data = JSON.parse(xhr.responseText)
+                    results = data.results || []
+                }
+            } catch (e) { /* daemon down or bad payload */ }
+            callback(results)
+        }
+        xhr.send()
+    }
+
     // Media duration lookup via the daemon (yt-dlp metadata). Firefox
     // withholds mpris:length while playing, so the panels can't always
     // get a true length from MPRIS — one lookup per URL, callbacks
