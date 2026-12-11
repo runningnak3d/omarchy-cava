@@ -1,8 +1,11 @@
 import QtQuick
 
-// LyricsService — fetches and parses lyrics from LRCLIB (free, keyless).
-// Provides synced (timestamped) and plain lyrics with per-track caching.
-// Used by LyricsPanel; lives in the cava plugin repo (self-contained).
+// LyricsService — lyrics fetch chain for the lyrics panel.
+// Hop 0: local lyrigen daemon (127.0.0.1:8741) — word-level LRCs baked on
+//   this machine; also queues background bakes for tracks it doesn't know.
+// Hop 1+: LRCLIB (free, keyless) with title-cleaning fallback passes.
+// Provides synced (line- and word-level) and plain lyrics with per-track
+// caching. Used by LyricsPanel; lives in the cava plugin repo (self-contained).
 QtObject {
     id: root
 
@@ -20,6 +23,13 @@ QtObject {
     property bool loading: false
     property bool notFound: false
     property string errorMessage: ""
+
+    // Local lyrigen daemon (word-level LRCs baked on this machine).
+    // Hop 0 of the fetch chain; queue jobs for tracks it doesn't know.
+    property string localApiBase: "http://127.0.0.1:8741"
+    property string currentTrackUrl: ""   // MPRIS xesam:url of the playing track
+    property var queuedKeys: ({})         // tracks we already queued this session
+    property bool baking: false           // a word-level LRC is being generated
 
     signal lyricsReady()
     signal fetchFailed(string reason)
@@ -90,7 +100,7 @@ QtObject {
         return t
     }
 
-    function fetch(artist, title, album) {
+    function fetch(artist, title, album, trackUrl) {
         const key = trackKey(artist, title, album)
         if (key === currentKey) return
 
@@ -103,43 +113,138 @@ QtObject {
         }
 
         currentKey = key
+        currentTrackUrl = trackUrl || ""
         loading = true
         notFound = false
         errorMessage = ""
         currentLines = []
         plainText = ""
         synced = false
+        baking = false
 
-        const cleanT = cleanTitle(artist, title)
-        const pass1Title = stripYouTubeSuffixes(stripFeat(cleanT))
-        console.log("LYRICS pass 1: artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(pass1Title))
+        // Hop 0: local lyrigen daemon — word-level LRC baked on this machine
+        fetchFromLocal(key, artist, title, album, function() {
+            // Local miss/pending: the LRCLIB chain as before
+            const cleanT = cleanTitle(artist, title)
+            const pass1Title = stripYouTubeSuffixes(stripFeat(cleanT))
+            console.log("LYRICS pass 1: artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(pass1Title))
 
-        fetchFromLrclib(artist, pass1Title, album, key, function() {
-            // Pass 2: extract real artist from title (YouTube channel-name issue)
-            const embeddedArtist = extractArtistFromTitle(title)
-            if (embeddedArtist && embeddedArtist.toLowerCase() !== (artist || "").toLowerCase()) {
-                const cleanT2 = cleanTitle(embeddedArtist, title)
-                const pass2Title = stripYouTubeSuffixes(stripFeat(cleanT2))
-                console.log("LYRICS pass 2: artist=" + JSON.stringify(embeddedArtist) + " title=" + JSON.stringify(pass2Title))
-                fetchFromLrclib(embeddedArtist, pass2Title, album, key, function() {
+            fetchFromLrclib(artist, pass1Title, album, key, function() {
+                // Pass 2: extract real artist from title (YouTube channel-name issue)
+                const embeddedArtist = extractArtistFromTitle(title)
+                if (embeddedArtist && embeddedArtist.toLowerCase() !== (artist || "").toLowerCase()) {
+                    const cleanT2 = cleanTitle(embeddedArtist, title)
+                    const pass2Title = stripYouTubeSuffixes(stripFeat(cleanT2))
+                    console.log("LYRICS pass 2: artist=" + JSON.stringify(embeddedArtist) + " title=" + JSON.stringify(pass2Title))
+                    fetchFromLrclib(embeddedArtist, pass2Title, album, key, function() {
+                        tryNuclear()
+                    })
+                } else {
                     tryNuclear()
-                })
-            } else {
-                tryNuclear()
+                }
+            })
+
+            function tryNuclear() {
+                // Pass 3: strip ALL trailing brackets (catches [45th Anniversary] etc.)
+                const nuclearTitle = stripAllTrailingBrackets(stripFeat(cleanT))
+                if (nuclearTitle !== pass1Title && nuclearTitle.length > 0) {
+                    console.log("LYRICS pass 3 (nuclear): artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(nuclearTitle))
+                    fetchFromLrclib(artist, nuclearTitle, album, key, null)
+                } else {
+                    notFound = true
+                    loading = false
+                    // Nothing anywhere — queue a pure-STT bake so next play
+                    // has word-level lyrics even without known text.
+                    queueLocalBake(key, artist, title, album, currentTrackUrl, "")
+                    fetchFailed("Not found")
+                }
             }
         })
+    }
 
-        function tryNuclear() {
-            // Pass 3: strip ALL trailing brackets (catches [45th Anniversary] etc.)
-            const nuclearTitle = stripAllTrailingBrackets(stripFeat(cleanT))
-            if (nuclearTitle !== pass1Title && nuclearTitle.length > 0) {
-                console.log("LYRICS pass 3 (nuclear): artist=" + JSON.stringify(artist) + " title=" + JSON.stringify(nuclearTitle))
-                fetchFromLrclib(artist, nuclearTitle, album, key, null)
-            } else {
-                notFound = true
-                fetchFailed("Not found")
+    // Hop 0: ask the local lyrigen daemon for a baked word-level LRC.
+    //   ready   -> apply and stop the chain
+    //   pending -> mark baking, fall through to LRCLIB for now
+    //   unknown / daemon down -> LRCLIB chain as before
+    function fetchFromLocal(key, artist, title, album, onMiss) {
+        const url = localApiBase + "/api/lyrics" +
+            "?artist=" + encodeURIComponent(artist || "") +
+            "&title=" + encodeURIComponent(title || "") +
+            "&album=" + encodeURIComponent(album || "")
+
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", url)
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (xhr.status === 200) {
+                try {
+                    const data = JSON.parse(xhr.responseText)
+                    if (data.status === "ready" && data.lrc && data.lrc.length > 0) {
+                        const result = {
+                            lines: parseLrc(data.lrc),
+                            plain: "",
+                            synced: true,
+                            instrumental: false,
+                            local: true
+                        }
+                        cache[key] = result
+                        applyResult(result)
+                        loading = false
+                        currentKey = key
+                        lyricsReady()
+                        console.log("LYRICS local: word-level LRC ready for " + key)
+                        return
+                    }
+                    if (data.status === "pending") {
+                        baking = true
+                        console.log("LYRICS local: bake in progress for " + key)
+                    }
+                } catch (e) {
+                    console.log("LYRICS local parse error: " + e)
+                }
+            }
+            // unknown, pending, or daemon not running
+            onMiss()
+        }
+        xhr.send()
+    }
+
+    // Fire-and-forget: ask the daemon to bake a word-level LRC in the
+    // background so it exists next time this track plays.
+    function queueLocalBake(key, artist, title, album, trackUrl, text) {
+        if (!trackUrl || trackUrl.length === 0) return   // no audio source
+        if (queuedKeys[key]) return
+        queuedKeys[key] = true
+
+        const body = JSON.stringify({
+            artist: artist || "",
+            title: title || "",
+            album: album || "",
+            fileUrl: trackUrl,
+            transcriptText: text || ""
+        })
+        const xhr = new XMLHttpRequest()
+        xhr.open("POST", localApiBase + "/api/queue")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 202) {
+                console.log("LYRICS local: queued bake for " + key)
             }
         }
+        xhr.send(body)
+    }
+
+    // Extract the media URL (xesam:url) from a Quickshell MPRIS player's
+    // raw metadata map — the YouTube page URL from browsers, file:// for
+    // local players. "" when the player doesn't expose one.
+    function trackUrlOf(player) {
+        try {
+            if (player && player.metadata) {
+                const url = player.metadata["xesam:url"]
+                return url !== undefined && url !== null ? String(url) : ""
+            }
+        } catch (e) { /* players without metadata */ }
+        return ""
     }
 
     function fetchFromLrclib(artist, title, album, cacheKey, onFailure) {
@@ -166,6 +271,17 @@ QtObject {
                     cache[cacheKey] = result
                     applyResult(result)
                     lyricsReady()
+                    // Queue a background word-level bake so next play is karaoke.
+                    // Known text (synced stripped of tags, or plain) aligns
+                    // better than pure STT.
+                    if (!result.instrumental) {
+                        const officialText = result.synced
+                            ? result.lines.map(function(l) { return l.text })
+                                  .filter(function(t) { return t.trim().length > 0 })
+                                  .join("\n")
+                            : result.plain
+                        queueLocalBake(cacheKey, artist, title, album, currentTrackUrl, officialText)
+                    }
                 } catch (e) {
                     errorMessage = "Parse error: " + e
                     fetchFailed(errorMessage)
@@ -173,8 +289,11 @@ QtObject {
             } else if (onFailure) {
                 onFailure(false)
             } else {
+                // Last pass (nuclear) failed — nothing on LRCLIB. Queue a
+                // pure-STT bake so next play still gets word-level lyrics.
                 notFound = true
                 errorMessage = "HTTP " + xhr.status
+                queueLocalBake(cacheKey, artist, title, album, currentTrackUrl, "")
                 fetchFailed(errorMessage)
             }
         }
@@ -188,7 +307,10 @@ QtObject {
         notFound = result.instrumental
     }
 
-    // Parse LRC format: [mm:ss.xx] text lines
+    // Parse LRC format: [mm:ss.xx] text lines. Enhanced LRC (from lyrigen)
+    // carries per-word <mm:ss.xx> inline tags — parsed into line.words as
+    // [{word, time, end}] for real karaoke timing. Empty lines (timestamp
+    // only) are instrumental-gap markers kept for the panel's countdown.
     function parseLrc(lrcText) {
         if (!lrcText || lrcText.length === 0) return []
         const lines = []
@@ -196,16 +318,65 @@ QtObject {
         for (let i = 0; i < raw.length; i++) {
             const m = raw[i].match(/^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s?(.*)$/)
             if (!m) continue
-            const min = parseInt(m[1], 10)
-            const sec = parseInt(m[2], 10)
-            const frac = m[3] ? parseFloat("0." + m[3]) : 0
-            const time = min * 60 + sec + frac
-            const text = m[4] || ""
-            if (text.trim().length > 0) {
-                lines.push({ time: time, text: text })
+            const time = lrcSeconds(m[1], m[2], m[3])
+            const rest = m[4] || ""
+
+            const words = []
+            let plain = ""
+            if (rest.indexOf("<") >= 0) {
+                // Enhanced: [mm:ss.xx]<mm:ss.xx>word <mm:ss.xx>word ...
+                // A tag precedes ITS word: words between tags i and i+1
+                // start at tag i's time and end at tag i+1's time.
+                const tokenRe = /<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/g
+                let prevTagTime = time
+                let lastIndex = 0
+                let wMatch
+                while ((wMatch = tokenRe.exec(rest)) !== null) {
+                    const between = rest.substring(lastIndex, wMatch.index)
+                        .replace(/<[^>]*>/g, "").trim()
+                    lastIndex = tokenRe.lastIndex
+                    const tagTime = lrcSeconds(wMatch[1], wMatch[2], wMatch[3])
+                    if (between.length > 0)
+                        addWords(words, between, prevTagTime, tagTime)
+                    prevTagTime = tagTime
+                }
+                const tail = rest.substring(lastIndex).replace(/<[^>]*>/g, "").trim()
+                if (tail.length > 0)
+                    addWords(words, tail, prevTagTime, prevTagTime + 0.2)
+                plain = words.map(function(w) { return w.word }).join(" ")
+            } else {
+                plain = rest.trim()
             }
+            lines.push({ time: time, text: plain, words: words })
         }
         return lines
+    }
+
+    function lrcSeconds(minStr, secStr, fracStr) {
+        const min = parseInt(minStr, 10)
+        const sec = parseInt(secStr, 10)
+        const frac = fracStr ? parseFloat("0." + fracStr) : 0
+        return min * 60 + sec + frac
+    }
+
+    // Split a word-tag gap into timed words; single word is the norm.
+    function addWords(words, text, start, end) {
+        const pieces = text.split(/\s+/)
+        const span = Math.max(0.05, end - start)
+        const chars = text.replace(/\s+/g, "").length || 1
+        let cursor = start
+        for (let i = 0; i < pieces.length; i++) {
+            const dur = span * (pieces[i].length / chars)
+            words.push({ word: pieces[i], time: cursor, end: cursor + dur })
+            cursor += dur
+        }
+    }
+
+    // Word timings for karaoke: real ones from enhanced LRC when the line
+    // has them, else the proportional estimator.
+    function wordTimingsForLine(line, nextLineTime) {
+        if (line && line.words && line.words.length > 0) return line.words
+        return estimateWordTimings(line, nextLineTime)
     }
 
     // Binary search: find the index of the line active at the given time

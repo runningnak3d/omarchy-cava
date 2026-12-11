@@ -110,7 +110,7 @@ PopupWindow {
                 break
             }
         }
-        return lyricsService.estimateWordTimings(lines[activeLine], nextTime)
+        return lyricsService.wordTimingsForLine(lines[activeLine], nextTime)
     }
 
     // Active word index within the current line (-1 = before, N = past all)
@@ -140,7 +140,8 @@ PopupWindow {
         }
 
         if (service && player) {
-            service.fetch(player.trackArtist || "", player.trackTitle || "", player.trackAlbum || "")
+            service.fetch(player.trackArtist || "", player.trackTitle || "",
+                          player.trackAlbum || "", service.trackUrlOf(player))
             // Restore per-track sync offset
             syncOffset = service.getSyncOffset(
                 service.trackKey(player.trackArtist || "", player.trackTitle || "", player.trackAlbum || ""))
@@ -171,7 +172,8 @@ PopupWindow {
                 panel.lyricsService.fetch(
                     panel.activePlayer.trackArtist || "",
                     panel.activePlayer.trackTitle || "",
-                    panel.activePlayer.trackAlbum || "")
+                    panel.activePlayer.trackAlbum || "",
+                    panel.lyricsService.trackUrlOf(panel.activePlayer))
                 panel.syncOffset = panel.lyricsService.getSyncOffset(key)
             }
         }
@@ -333,7 +335,9 @@ PopupWindow {
                     text: panel.lyricsService
                         ? (panel.lyricsService.loading ? "…" :
                            panel.lyricsService.notFound ? "no lyrics" :
-                           panel.lyricsService.synced ? "synced" : "plain")
+                           panel.lyricsService.synced
+                               ? (panel.lyricsService.baking ? "synced · baking" : "synced")
+                               : (panel.lyricsService.baking ? "baking…" : "plain"))
                         : ""
                     color: Qt.darker(Commons.Color.popups.text, 1.6)
                     font.family: Commons.Style.font.family
@@ -684,7 +688,7 @@ PopupWindow {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: panel.lyricsService && panel.lyricsService.notFound
-                        text: "lrclib.net"
+                        text: "lrclib.net · lyrigen"
                         color: Qt.darker(Commons.Color.muted, 1.2)
                         font.family: Commons.Style.font.family
                         font.pixelSize: Commons.Style.font.caption
