@@ -158,6 +158,45 @@ PopupWindow {
         return Math.floor((trackedPosition + syncOffset) * 2) % 4  // ~120 BPM
     }
 
+    // ---- Karaoke line rendering ----
+    // One rich-text Text renders both states: gray italic while waiting
+    // (intro / instrumental gap) and word-by-word lighting as sung. Same
+    // Text, same centered layout — nothing shifts when a line kicks in.
+    readonly property color karaokeDim: Qt.darker(Commons.Color.popups.text, 1.6)
+    readonly property color karaokeDone: Commons.Color.popups.text
+    readonly property color karaokeActive: Commons.Color.accent
+
+    function htmlEscape(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    }
+
+    function cssColor(c) {
+        const h = function(v) { return ("0" + Math.round(v * 255).toString(16)).slice(-2) }
+        return "#" + h(c.r) + h(c.g) + h(c.b)
+    }
+
+    function karaokeHtml() {
+        if (!lyricsService) return ""
+        const words = wordTimings
+        if (words && words.length > 0) {
+            let out = []
+            for (let i = 0; i < words.length; i++) {
+                const active = i === activeWord
+                const done = i < activeWord
+                const color = active ? karaokeActive : (done ? karaokeDone : karaokeDim)
+                out.push((i > 0 ? " " : "") +
+                         "<span style=\"color:" + cssColor(color) +
+                         (active ? "; font-weight:700" : "") + "\">" +
+                         htmlEscape(words[i].word) + "</span>")
+            }
+            return out.join("")
+        }
+        // Waiting (intro or break): the upcoming line, gray and italic
+        const lines = lyricsService.currentLines
+        let t = gapNextText !== "" ? gapNextText : (lines.length > 0 ? lines[0].text : "")
+        return t ? "<i style=\"color:" + cssColor(karaokeDim) + "\">" + htmlEscape(t) + "</i>" : ""
+    }
+
     function openPanel(player, service) {
         activePlayer = player
         lyricsService = service
@@ -450,123 +489,75 @@ PopupWindow {
                 anchors.topMargin: Commons.Style.space(8)
                 clip: true
 
-            // Intro countdown: "First verse in X.Xs" before the first lyric
-            Column {
-                width: parent.width
-                spacing: Commons.Style.space(4)
-                visible: panel.karaokeMode && panel.introRemaining > 0
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: {
-                        const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
-                        return lines.length > 0 ? lines[0].text : ""
-                    }
-                    color: Qt.darker(Commons.Color.accent, 1.3)
-                    font.family: Commons.Style.font.family
-                    font.pixelSize: Commons.Style.font.body
-                    font.italic: true
-                    opacity: 0.7
-                    elide: Text.ElideRight
-                    width: parent.width - Commons.Style.space(24)
-                    horizontalAlignment: Text.AlignHCenter
-                    textFormat: Text.PlainText
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "♪ " + panel.introRemaining.toFixed(1) + "s"
-                    color: Commons.Color.accent
-                    font.family: Commons.Style.font.family
-                    font.pixelSize: Commons.Style.font.title
-                    font.bold: true
-                    opacity: 0.8
-                }
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Commons.Style.space(40)
-                    height: Commons.Style.space(2)
-                    radius: height / 2
-                    color: Qt.darker(Commons.Color.accent, 1.5)
-                    opacity: 0.4
-                }
-            }
-
             // Content area: karaoke OR lyrics list, never both
             Item {
                 anchors.fill: parent
                 clip: true
 
-                // Karaoke mode: single large lyric, centered
+                // Karaoke mode: the lyric line, centered. While waiting
+                // (intro / break) it sits gray and italic; when the line
+                // starts, the words light up IN PLACE — no shift.
                 Column {
                     visible: panel.karaokeMode && panel.lyricsService && panel.lyricsService.synced
                     anchors.fill: parent
                     spacing: Commons.Style.space(12)
 
                     // Vertical centering spacer
-                    Item { width: 1; height: Math.max(0, (parent.height - karaokeFlow.implicitHeight - karaokeHint.implicitHeight - Commons.Style.space(24)) / 2) }
-
-                    // Karaoke text: word-by-word highlighting via Flow
-                    Flow {
-                        id: karaokeFlow
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - Commons.Style.space(32)
-                        spacing: Commons.Style.space(4)
-
-                        Repeater {
-                            model: panel.wordTimings.length
-
-                            delegate: Text {
-                                text: panel.wordTimings[index] ? panel.wordTimings[index].word : ""
-                                color: index === panel.activeWord
-                                    ? Commons.Color.accent
-                                    : (index < panel.activeWord
-                                        ? Commons.Color.popups.text
-                                        : Qt.darker(Commons.Color.popups.text, 1.5))
-                                font.family: Commons.Style.font.family
-                                font.pixelSize: Math.round(Commons.Style.space(16))
-                                font.bold: index === panel.activeWord
-                                opacity: index === panel.activeWord ? 1.0 :
-                                         (index < panel.activeWord ? 0.8 : 0.5)
-
-                                Behavior on color { ColorAnimation { duration: 100 } }
-                                Behavior on opacity { NumberAnimation { duration: 100 } }
-                                Behavior on font.bold { NumberAnimation { duration: 100 } }
-                                Behavior on font.pixelSize { NumberAnimation { duration: 100 } }
-                            }
-                        }
-
-                        // Fallback for gap/next-lyric when no words are active
-                        Text {
-                            visible: panel.wordTimings.length === 0
-                            text: {
-                                const lines = panel.lyricsService ? panel.lyricsService.currentLines : []
-                                if (panel.activeLine >= 0 && panel.activeLine < lines.length) {
-                                    const t = lines[panel.activeLine].text
-                                    if (t.trim().length > 0) return t
-                                }
-                                if (panel.gapNextText !== "") return panel.gapNextText
-                                return lines.length > 0 ? lines[0].text : ""
-                            }
-                            color: Commons.Color.accent
-                            font.family: Commons.Style.font.family
-                            font.pixelSize: Math.round(Commons.Style.space(16))
-                            font.bold: true
-                            wrapMode: Text.WordWrap
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            textFormat: Text.PlainText
-                        }
+                    Item {
+                        width: 1
+                        height: Math.max(0, (parent.height - karaokeText.implicitHeight -
+                                             (karaokeDots.visible ? karaokeDots.implicitHeight + Commons.Style.space(12) : 0) -
+                                             karaokeHint.implicitHeight - Commons.Style.space(24)) / 2)
                     }
 
                     Text {
-                        id: karaokeHint
-                        visible: panel.karaokeMode && panel.gapRemaining > 0
-                        text: "in " + panel.gapRemaining.toFixed(1) + "s"
-                        color: Qt.darker(Commons.Color.popups.text, 1.5)
+                        id: karaokeText
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width - Commons.Style.space(32)
+                        textFormat: Text.RichText
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                        horizontalAlignment: Text.AlignHCenter
                         font.family: Commons.Style.font.family
-                        font.pixelSize: Commons.Style.font.caption
+                        font.pixelSize: Math.round(Commons.Style.space(16))
+                        text: panel.karaokeHtml()
+                    }
+
+                    // Beat dots: 4 pulsing circles cycling at ~120 BPM
+                    // during instrumental breaks
+                    Row {
+                        id: karaokeDots
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: Commons.Style.space(6)
+                        visible: panel.karaokeMode && panel.gapRemaining > 0
+
+                        Repeater {
+                            model: 4
+                            delegate: Rectangle {
+                                width: Commons.Style.space(6)
+                                height: width
+                                radius: width / 2
+                                color: index === panel.beatIndex
+                                    ? Commons.Color.accent
+                                    : Qt.darker(Commons.Color.muted, 1.3)
+                                opacity: index === panel.beatIndex ? 1.0 : 0.3
+
+                                Behavior on color { ColorAnimation { duration: 100 } }
+                                Behavior on opacity { NumberAnimation { duration: 100 } }
+                            }
+                        }
+                    }
+
+                    // Countdown until the next line (or the first lyric)
+                    Text {
+                        id: karaokeHint
+                        visible: panel.karaokeMode &&
+                                 (panel.gapRemaining > 0 || panel.introRemaining > 0)
+                        text: "♪ " + (panel.gapRemaining > 0 ? panel.gapRemaining : panel.introRemaining).toFixed(1) + "s"
+                        color: Commons.Color.accent
+                        font.family: Commons.Style.font.family
+                        font.pixelSize: Commons.Style.font.subtitle
+                        font.bold: true
+                        opacity: 0.8
                         anchors.horizontalCenter: parent.horizontalCenter
                     }
                 }
@@ -784,62 +775,6 @@ PopupWindow {
                         font.family: Commons.Style.font.family
                         font.pixelSize: Commons.Style.font.caption
                     }
-                }
-            }
-
-            // Gap countdown: "next verse" indicator during instrumental breaks
-            Column {
-                width: parent.width
-                spacing: Commons.Style.space(4)
-                visible: panel.karaokeMode && panel.gapRemaining > 0 && panel.introRemaining <= 0
-
-                // Beat dots: 4 pulsing circles cycling at ~120 BPM
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: Commons.Style.space(6)
-
-                    Repeater {
-                        model: 4
-                        delegate: Rectangle {
-                            width: Commons.Style.space(6)
-                            height: width
-                            radius: width / 2
-                            color: index === panel.beatIndex
-                                ? Commons.Color.accent
-                                : Qt.darker(Commons.Color.muted, 1.3)
-                            opacity: index === panel.beatIndex ? 1.0 : 0.3
-
-                            Behavior on color { ColorAnimation { duration: 100 } }
-                            Behavior on opacity { NumberAnimation { duration: 100 } }
-                        }
-                    }
-                }
-
-                // Next lyric preview (dimmed)
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: panel.gapNextText
-                    color: Qt.darker(Commons.Color.accent, 1.3)
-                    font.family: Commons.Style.font.family
-                    font.pixelSize: Commons.Style.font.body
-                    font.italic: true
-                    opacity: 0.7
-                    elide: Text.ElideRight
-                    width: parent.width - Commons.Style.space(24)
-                    horizontalAlignment: Text.AlignHCenter
-                    textFormat: Text.PlainText
-                    visible: panel.gapNextText !== ""
-                }
-
-                // Seconds countdown
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "♪ " + panel.gapRemaining.toFixed(1) + "s"
-                    color: Commons.Color.accent
-                    font.family: Commons.Style.font.family
-                    font.pixelSize: Commons.Style.font.subtitle
-                    font.bold: true
-                    opacity: 0.8
                 }
             }
 
