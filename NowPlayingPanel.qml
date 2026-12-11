@@ -548,33 +548,50 @@ PopupWindow {
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        TextInput {
-                            id: searchInput
+                        Item {
                             width: parent.width - Commons.Style.space(28)
                             height: parent.height
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: Commons.Color.popups.text
-                            selectionColor: Commons.Color.accent
-                            selectedTextColor: "#ffffff"
-                            font.family: Commons.Style.font.family
-                            font.pixelSize: Commons.Style.font.body
-                            clip: true
-                            verticalAlignment: TextInput.AlignVCenter
-                            placeholderText: "search a song, press Enter…"
-                            placeholderTextColor: Qt.darker(Commons.Color.popups.text, 1.7)
-                            cursorVisible: activeFocus
-                            onActiveFocusChanged: {
-                                // a fresh focus selects all for quick retyping
-                                if (activeFocus) selectAll()
-                                else deselect()
-                            }
-                            onAccepted: panel.runSearch()
-                            Keys.onEscapePressed: focus = false
 
-                            MouseArea {
+                            TextInput {
+                                id: searchInput
                                 anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: searchInput.forceActiveFocus()
+                                color: Commons.Color.popups.text
+                                selectionColor: Commons.Color.accent
+                                selectedTextColor: "#ffffff"
+                                font.family: Commons.Style.font.family
+                                font.pixelSize: Commons.Style.font.body
+                                clip: true
+                                verticalAlignment: TextInput.AlignVCenter
+                                cursorVisible: activeFocus
+                                onActiveFocusChanged: {
+                                    // a fresh focus selects all for quick retyping
+                                    if (activeFocus) selectAll()
+                                    else deselect()
+                                }
+                                onAccepted: panel.runSearch()
+                                Keys.onEscapePressed: focus = false
+                            }
+
+                            // Placeholder overlay — plain TextInput has no
+                            // placeholderTextColor, and pulling in Qt
+                            // Quick Controls just for one field fights the
+                            // plugin's manual styling.
+                            Text {
+                                anchors.fill: parent
+                                visible: searchInput.text === ""
+                                text: "search a song, press Enter…"
+                                color: Qt.darker(Commons.Color.popups.text, 1.7)
+                                font.family: Commons.Style.font.family
+                                font.pixelSize: Commons.Style.font.body
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.IBeamCursor
+                                    onClicked: searchInput.forceActiveFocus()
+                                }
                             }
                         }
                     }
