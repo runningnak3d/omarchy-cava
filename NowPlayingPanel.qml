@@ -56,6 +56,19 @@ PopupWindow {
                 panel.lastPositionTime = Date.now()
             }
         }
+        // Prefetch: run the lyrics chain the moment a track changes, even
+        // with all panels closed — the background bake starts while the
+        // song streams, so opening the lyrics panel mid-song usually finds
+        // the word-level LRC already done.
+        function onTrackTitleChanged() {
+            if (panel.lyricsService && panel.activePlayer) {
+                panel.lyricsService.fetch(
+                    panel.activePlayer.trackArtist || "",
+                    panel.activePlayer.trackTitle || "",
+                    panel.activePlayer.trackAlbum || "",
+                    panel.lyricsService.trackUrlOf(panel.activePlayer))
+            }
+        }
     }
 
     Timer {
