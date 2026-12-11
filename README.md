@@ -11,10 +11,16 @@ by ear across a dozen generations of iterations.
 ## Install
 
 ```
-omarchy plugin add https://github.com/<you>/omarchy-cava.git --enable
+omarchy plugin add https://github.com/runningnak3d/omarchy-cava.git --enable
 ```
 
 Requires: `cava` (and a PulseAudio/PipeWire server, i.e. any Omarchy system).
+
+## Remove
+
+```
+omarchy plugin remove swango.cava
+```
 
 ## Options
 
