@@ -104,16 +104,22 @@ QtObject {
         const key = trackKey(artist, title, album)
         if (key === currentKey) return
 
+        currentTrackUrl = trackUrl || ""
+
         // Cache hit?
         if (cache[key] !== undefined) {
             applyResult(cache[key])
             currentKey = key
             lyricsReady()
+            // Line-level cached result: a background bake may have
+            // completed since it was cached — one cheap daemon re-check;
+            // a ready word-level LRC replaces the view (and re-renders).
+            if (!cache[key].local) {
+                fetchFromLocal(key, artist, title, album, function() {})
+            }
             return
         }
-
         currentKey = key
-        currentTrackUrl = trackUrl || ""
         loading = true
         notFound = false
         errorMessage = ""
@@ -190,6 +196,7 @@ QtObject {
                         cache[key] = result
                         applyResult(result)
                         loading = false
+                        baking = false
                         currentKey = key
                         lyricsReady()
                         console.log("LYRICS local: word-level LRC ready for " + key)
@@ -227,7 +234,10 @@ QtObject {
         xhr.open("POST", localApiBase + "/api/queue")
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 202) {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (xhr.status === 202) {
+                // Daemon accepted the job — surface it in the status line.
+                baking = true
                 console.log("LYRICS local: queued bake for " + key)
             }
         }
