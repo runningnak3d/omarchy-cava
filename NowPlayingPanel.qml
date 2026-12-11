@@ -40,23 +40,38 @@ PopupWindow {
     property real lastKnownPosition: 0
     property real lastPositionTime: 0
 
-    // Validated track length. Browsers occasionally report a bogus SHORT
-    // length while paused (metadata refresh / an estimate near the current
-    // position) — the raw value would throw the progress bar to the end
-    // ("length shorter than play time"). Accept a length only when it can
-    // contain the current position.
+    // Validated track length. Firefox only updates MPRIS on events: while
+    // PLAYING it withholds mpris:length (Quickshell then reports an
+    // estimate that tracks the current position — accepting that pinned
+    // the bar at ~100% with "total == elapsed"). True lengths meaningfully
+    // exceed the position; estimates hug it. Never shrink within a track.
     property real trackLength: 0
 
     function updateTrackLength() {
         if (!activePlayer) return
         const raw = activePlayer.length || 0
-        if (raw <= 0 || Math.abs(raw - trackLength) <= 0.25) return
-        // A length shorter than the current position is bogus (or an ad);
-        // keep the last sane one. Track changes are fine: position drops
-        // to the new track's range within a tick or two.
-        if (raw >= trackedPosition - 2 || trackedPosition < 5) {
-            trackLength = raw
+        if (raw > trackLength) {
+            const gap = raw - trackedPosition
+            if (gap > 30 || (trackedPosition < 5 && raw >= 15)) {
+                trackLength = raw
+            }
         }
+        if (trackLength <= 0) requestExternalDuration()
+    }
+
+    // Firefox gives no length while playing — ask the lyrigen daemon for
+    // the media's real duration (yt-dlp metadata, one lookup per URL).
+    function requestExternalDuration() {
+        if (trackLength > 0 || !activePlayer || !lyricsService) return
+        const url = lyricsService.trackUrlOf(activePlayer)
+        if (!url || url.length === 0) return
+        lyricsService.getDuration(url, function(dur) {
+            if (dur > 0 && dur > trackLength && activePlayer) {
+                if (dur >= trackedPosition - 2 || trackedPosition < 5) {
+                    trackLength = dur
+                }
+            }
+        })
     }
 
     onActivePlayerChanged: {
@@ -81,6 +96,7 @@ PopupWindow {
         // song streams, so opening the lyrics panel mid-song usually finds
         // the word-level LRC already done.
         function onTrackTitleChanged() {
+            panel.trackLength = 0   // new track — revalidate its length
             if (panel.lyricsService && panel.activePlayer) {
                 panel.lyricsService.fetch(
                     panel.activePlayer.trackArtist || "",
@@ -408,15 +424,18 @@ PopupWindow {
                 }
             }
 
-            // Progress bar (elapsed / total) — hidden until a sane
-            // validated length is known
+            // Progress: elapsed shows whenever position is known; the bar
+            // and total wait for a validated length (Firefox hides length
+            // while playing until the daemon supplies the real one)
             Column {
-                visible: panel.trackLength > 0
+                visible: panel.activePlayer &&
+                         (panel.activePlayer.positionSupported || panel.trackLength > 0)
                 width: parent.width
                 spacing: Commons.Style.space(3)
 
                 Rectangle {
                     id: progressTrack
+                    visible: panel.trackLength > 0
                     width: parent.width
                     height: Commons.Style.space(4)
                     radius: height / 2
@@ -449,7 +468,6 @@ PopupWindow {
                     Text {
                         id: timeElapsed
                         text: panel.activePlayer && panel.activePlayer.positionSupported
-                            && panel.trackLength > 0
                             ? formatTime(panel.trackedPosition) : "—:—"
                         color: Qt.darker(Commons.Color.popups.text, 1.5)
                         font.family: Commons.Style.font.family
@@ -459,6 +477,7 @@ PopupWindow {
 
                     Text {
                         id: timeTotal
+                        visible: panel.trackLength > 0
                         text: panel.trackLength > 0 ? formatTime(panel.trackLength) : "0:00"
                         color: Qt.darker(Commons.Color.popups.text, 1.5)
                         font.family: Commons.Style.font.family

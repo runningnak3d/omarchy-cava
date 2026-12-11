@@ -265,6 +265,43 @@ QtObject {
         fetchFromLocal(currentKey, currentArtist, currentTitle, currentAlbum, function() {})
     }
 
+    // Media duration lookup via the daemon (yt-dlp metadata). Firefox
+    // withholds mpris:length while playing, so the panels can't always
+    // get a true length from MPRIS — one lookup per URL, callbacks
+    // coalesced while in flight.
+    property var knownDurations: ({})   // url -> seconds (0 = failed)
+    property var durationCbs: ({})      // url -> [callbacks]
+
+    function getDuration(url, callback) {
+        if (!url || url.length === 0) { callback(0); return }
+        if (knownDurations[url] !== undefined && knownDurations[url] !== "pending") {
+            callback(knownDurations[url])
+            return
+        }
+        if (durationCbs[url] === undefined) durationCbs[url] = []
+        durationCbs[url].push(callback)
+        if (knownDurations[url] === "pending") return
+        knownDurations[url] = "pending"
+
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", localApiBase + "/api/duration?url=" + encodeURIComponent(url))
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            let dur = 0
+            try {
+                if (xhr.status === 200) {
+                    const data = JSON.parse(xhr.responseText)
+                    dur = data.duration || 0
+                }
+            } catch (e) { /* daemon down or bad payload */ }
+            knownDurations[url] = dur
+            const cbs = durationCbs[url] || []
+            durationCbs[url] = []
+            for (let i = 0; i < cbs.length; i++) cbs[i](dur)
+        }
+        xhr.send()
+    }
+
     // Extract the media URL (xesam:url) from a Quickshell MPRIS player's
     // raw metadata map — the YouTube page URL from browsers, file:// for
     // local players. "" when the player doesn't expose one.

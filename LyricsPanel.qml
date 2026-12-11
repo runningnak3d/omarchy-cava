@@ -39,17 +39,34 @@ PopupWindow {
     property real lastKnownPosition: 0
     property real lastPositionTime: 0
 
-    // Validated track length — see NowPlayingPanel. Browsers can report a
-    // bogus short length while paused, which throws the bar to the end.
+    // Validated track length — see NowPlayingPanel for the full story:
+    // Firefox withholds mpris:length while playing and Quickshell reports
+    // a position-tracking estimate; true lengths exceed the position.
     property real trackLength: 0
 
     function updateTrackLength() {
         if (!activePlayer) return
         const raw = activePlayer.length || 0
-        if (raw <= 0 || Math.abs(raw - trackLength) <= 0.25) return
-        if (raw >= trackedPosition - 2 || trackedPosition < 5) {
-            trackLength = raw
+        if (raw > trackLength) {
+            const gap = raw - trackedPosition
+            if (gap > 30 || (trackedPosition < 5 && raw >= 15)) {
+                trackLength = raw
+            }
         }
+        if (trackLength <= 0) requestExternalDuration()
+    }
+
+    function requestExternalDuration() {
+        if (trackLength > 0 || !activePlayer || !lyricsService) return
+        const url = lyricsService.trackUrlOf(activePlayer)
+        if (!url || url.length === 0) return
+        lyricsService.getDuration(url, function(dur) {
+            if (dur > 0 && dur > trackLength && activePlayer) {
+                if (dur >= trackedPosition - 2 || trackedPosition < 5) {
+                    trackLength = dur
+                }
+            }
+        })
     }
 
     // User-adjustable sync offset (seconds). Positive = highlight earlier,
@@ -182,6 +199,7 @@ PopupWindow {
         }
         function onTrackTitleChanged() {
             panel.snappedLine = -1
+            panel.trackLength = 0   // new track — revalidate its length
             if (panel.lyricsService && panel.activePlayer) {
                 const key = panel.lyricsService.trackKey(
                     panel.activePlayer.trackArtist || "",
@@ -908,15 +926,17 @@ PopupWindow {
                 }
             }
 
-            // Progress bar at the bottom — hidden until a sane validated
-            // length is known
+            // Progress: elapsed whenever position is known; bar + total
+            // gated on a validated length
             Column {
                 id: progressCol
-                visible: panel.trackLength > 0
+                visible: panel.activePlayer &&
+                         (panel.activePlayer.positionSupported || panel.trackLength > 0)
                 width: parent.width
                 spacing: Commons.Style.space(3)
 
                 Rectangle {
+                    visible: panel.trackLength > 0
                     width: parent.width
                     height: Commons.Style.space(4)
                     radius: height / 2
@@ -948,6 +968,7 @@ PopupWindow {
                         anchors.left: parent.left
                     }
                     Text {
+                        visible: panel.trackLength > 0
                         text: panel.trackLength > 0
                             ? panel.lyricsService.formatTime(panel.trackLength) : "0:00"
                         color: Qt.darker(Commons.Color.popups.text, 1.5)
