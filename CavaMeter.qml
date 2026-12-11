@@ -465,6 +465,13 @@ Item {
                 lyricsPanel.openPanel(nowPlaying.activePlayer, nowPlaying.lyricsService)
             }
         }
+        onPlayerWindowRequested: {
+            if (!playerWindow.visible) playerWindow.openPanel()
+        }
+    }
+
+    PlayerWindow {
+        id: playerWindow
     }
 
     LyricsPanel {

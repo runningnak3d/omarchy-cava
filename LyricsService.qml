@@ -240,7 +240,7 @@ QtObject {
             transcriptText: text || ""
         })
         const xhr = new XMLHttpRequest()
-        xhr.open("POST", localApiBase + "/api/queue")
+        xhr.open("POST", localApiBase + "/api/queue-lyrics")
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return

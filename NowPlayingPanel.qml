@@ -199,6 +199,8 @@ PopupWindow {
 
     // Emitted when cover art is clicked — CavaMeter opens LyricsPanel
     signal coverArtClicked()
+    // Emitted when the player button is clicked — CavaMeter opens PlayerWindow
+    signal playerWindowRequested()
 
     function openPanel() {
         leaveTimer.stop()
@@ -543,20 +545,24 @@ PopupWindow {
                 }
             }
 
-            // Search: type a song, Enter plays it in Firefox (new tab,
-            // radio mix from that song). The MPRIS player follows the new
-            // tab automatically and the lyrics bake starts on its own.
+            // Search: type a song, Enter plays it in the player; the
+            // 󰂗 button opens the full PlayerWindow (browse, queue,
+            // playlists, library)
             Column {
                 width: parent.width
                 spacing: Commons.Style.space(4)
 
-                Rectangle {
+                Row {
                     width: parent.width
-                    height: Commons.Style.space(30)
-                    radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
-                    color: Qt.darker(Commons.Color.muted, 1.15)
-                    border.width: searchInput.activeFocus ? 1 : 0
-                    border.color: Commons.Color.accent
+                    spacing: Commons.Style.space(6)
+
+                    Rectangle {
+                        width: parent.width - Commons.Style.space(44)
+                        height: Commons.Style.space(30)
+                        radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
+                        color: Qt.darker(Commons.Color.muted, 1.15)
+                        border.width: searchInput.activeFocus ? 1 : 0
+                        border.color: Commons.Color.accent
 
                     Row {
                         anchors.fill: parent
@@ -617,6 +623,33 @@ PopupWindow {
                                     onClicked: searchInput.forceActiveFocus()
                                 }
                             }
+                        }
+                    }
+                    }   // search field Rectangle
+
+                    // full player window button
+                    Rectangle {
+                        width: Commons.Style.space(36)
+                        height: Commons.Style.space(30)
+                        radius: Commons.Style.cornerRadius > 0 ? Commons.Style.space(4) : 0
+                        color: playerBtnHover.containsMouse
+                            ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g,
+                                      Commons.Color.accent.b, 0.15)
+                            : Qt.darker(Commons.Color.muted, 1.15)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰂗"
+                            color: Commons.Color.popups.text
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.body
+                        }
+                        MouseArea {
+                            id: playerBtnHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: panel.playerWindowRequested()
                         }
                     }
                 }
