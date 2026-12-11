@@ -39,6 +39,19 @@ PopupWindow {
     property real lastKnownPosition: 0
     property real lastPositionTime: 0
 
+    // Validated track length — see NowPlayingPanel. Browsers can report a
+    // bogus short length while paused, which throws the bar to the end.
+    property real trackLength: 0
+
+    function updateTrackLength() {
+        if (!activePlayer) return
+        const raw = activePlayer.length || 0
+        if (raw <= 0 || Math.abs(raw - trackLength) <= 0.25) return
+        if (raw >= trackedPosition - 2 || trackedPosition < 5) {
+            trackLength = raw
+        }
+    }
+
     // User-adjustable sync offset (seconds). Positive = highlight earlier,
     // negative = highlight later. Persists per-track in the service's cache.
     property real syncOffset: 0
@@ -132,6 +145,7 @@ PopupWindow {
         activePlayer = player
         lyricsService = service
         visible = true
+        trackLength = 0
 
         if (player && player.positionSupported) {
             lastKnownPosition = player.position || 0
@@ -191,8 +205,11 @@ PopupWindow {
             if (panel.activePlayer) {
                 const pos = panel.activePlayer.position
                 // Only accept reads that differ from the last known value —
-                // stale D-Bus reads would reset interpolation and cause jitter
-                if (isFinite(pos) && pos >= 0 && Math.abs(pos - panel.lastKnownPosition) > 0.05) {
+                // stale D-Bus reads would reset interpolation and cause jitter.
+                // And reject reads the validated length can't contain.
+                if (isFinite(pos) && pos >= 0
+                        && Math.abs(pos - panel.lastKnownPosition) > 0.05
+                        && (panel.trackLength <= 0 || pos <= panel.trackLength + 10)) {
                     panel.lastKnownPosition = pos
                     panel.lastPositionTime = Date.now()
                 }
@@ -203,6 +220,7 @@ PopupWindow {
             } else {
                 panel.trackedPosition = panel.lastKnownPosition
             }
+            panel.updateTrackLength()
 
             // Latched snap: fire once when countdown approaches zero
             if (panel.snappedLine < 0 && panel.gapRemaining > 0 && panel.gapRemaining < 0.4) {
@@ -890,11 +908,11 @@ PopupWindow {
                 }
             }
 
-            // Progress bar at the bottom — hidden when player doesn't
-            // report length (e.g., Firefox Mpris)
+            // Progress bar at the bottom — hidden until a sane validated
+            // length is known
             Column {
                 id: progressCol
-                visible: panel.activePlayer && (panel.activePlayer.length || 0) > 0
+                visible: panel.trackLength > 0
                 width: parent.width
                 spacing: Commons.Style.space(3)
 
@@ -907,7 +925,7 @@ PopupWindow {
                     Rectangle {
                         readonly property real frac: {
                             if (!panel.activePlayer) return 0
-                            const total = panel.activePlayer.length || 0
+                            const total = panel.trackLength
                             if (total <= 0 || !isFinite(panel.trackedPosition)) return 0
                             return Math.max(0, Math.min(1, panel.trackedPosition / total))
                         }
@@ -930,7 +948,8 @@ PopupWindow {
                         anchors.left: parent.left
                     }
                     Text {
-                        text: (panel.lyricsService && panel.lyricsService.formatTime && panel.activePlayer) ? panel.lyricsService.formatTime(panel.activePlayer.length || 0) : "0:00"
+                        text: panel.trackLength > 0
+                            ? panel.lyricsService.formatTime(panel.trackLength) : "0:00"
                         color: Qt.darker(Commons.Color.popups.text, 1.5)
                         font.family: Commons.Style.font.family
                         font.pixelSize: Commons.Style.font.caption

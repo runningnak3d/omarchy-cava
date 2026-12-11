@@ -40,7 +40,27 @@ PopupWindow {
     property real lastKnownPosition: 0
     property real lastPositionTime: 0
 
+    // Validated track length. Browsers occasionally report a bogus SHORT
+    // length while paused (metadata refresh / an estimate near the current
+    // position) — the raw value would throw the progress bar to the end
+    // ("length shorter than play time"). Accept a length only when it can
+    // contain the current position.
+    property real trackLength: 0
+
+    function updateTrackLength() {
+        if (!activePlayer) return
+        const raw = activePlayer.length || 0
+        if (raw <= 0 || Math.abs(raw - trackLength) <= 0.25) return
+        // A length shorter than the current position is bogus (or an ad);
+        // keep the last sane one. Track changes are fine: position drops
+        // to the new track's range within a tick or two.
+        if (raw >= trackedPosition - 2 || trackedPosition < 5) {
+            trackLength = raw
+        }
+    }
+
     onActivePlayerChanged: {
+        trackLength = 0
         if (activePlayer && activePlayer.positionSupported) {
             lastKnownPosition = activePlayer.position || 0
             trackedPosition = lastKnownPosition
@@ -76,10 +96,13 @@ PopupWindow {
         running: panel.visible && panel.activePlayer
         repeat: true
         onTriggered: {
-            // Try direct read every tick — more robust than signal-only
+            // Try direct read every tick — more robust than signal-only.
+            // Reject reads the validated length can't contain (garbage
+            // position reports from some browsers while paused).
             if (panel.activePlayer) {
                 const pos = panel.activePlayer.position
-                if (isFinite(pos) && pos >= 0) {
+                if (isFinite(pos) && pos >= 0
+                        && (panel.trackLength <= 0 || pos <= panel.trackLength + 10)) {
                     panel.lastKnownPosition = pos
                     panel.lastPositionTime = Date.now()
                 }
@@ -90,6 +113,7 @@ PopupWindow {
             } else {
                 panel.trackedPosition = panel.lastKnownPosition
             }
+            panel.updateTrackLength()
         }
     }
 
@@ -384,10 +408,10 @@ PopupWindow {
                 }
             }
 
-            // Progress bar (elapsed / total) — hidden when player
-            // doesn't report length (e.g., Firefox Mpris)
+            // Progress bar (elapsed / total) — hidden until a sane
+            // validated length is known
             Column {
-                visible: panel.activePlayer && (panel.activePlayer.length || 0) > 0
+                visible: panel.trackLength > 0
                 width: parent.width
                 spacing: Commons.Style.space(3)
 
@@ -403,8 +427,7 @@ PopupWindow {
                         id: progressFill
                         // Direct binding — no intermediate property
                         readonly property real frac: {
-                            if (!panel.activePlayer) return 0
-                            const total = panel.activePlayer.length || 0
+                            const total = panel.trackLength
                             if (total <= 0 || !isFinite(panel.trackedPosition)) return 0
                             return Math.max(0, Math.min(1, panel.trackedPosition / total))
                         }
@@ -426,7 +449,7 @@ PopupWindow {
                     Text {
                         id: timeElapsed
                         text: panel.activePlayer && panel.activePlayer.positionSupported
-                            && (panel.activePlayer.length || 0) > 0
+                            && panel.trackLength > 0
                             ? formatTime(panel.trackedPosition) : "—:—"
                         color: Qt.darker(Commons.Color.popups.text, 1.5)
                         font.family: Commons.Style.font.family
@@ -436,8 +459,7 @@ PopupWindow {
 
                     Text {
                         id: timeTotal
-                        text: panel.activePlayer && panel.activePlayer.lengthSupported
-                            ? formatTime(panel.activePlayer.length || 0) : "0:00"
+                        text: panel.trackLength > 0 ? formatTime(panel.trackLength) : "0:00"
                         color: Qt.darker(Commons.Color.popups.text, 1.5)
                         font.family: Commons.Style.font.family
                         font.pixelSize: Commons.Style.font.caption
