@@ -321,21 +321,26 @@ QtObject {
     // withholds mpris:length while playing, so the panels can't always
     // get a true length from MPRIS — one lookup per URL, callbacks
     // coalesced while in flight.
+    // Completed duration results, bounded (FIFO eviction of completed
+    // entries only).
     property var knownDurations: ({})   // url -> seconds (0 = failed)
-    property var durationCbs: ({})      // url -> [callbacks]
-    // Bounded retained state: long listening sessions churn URLs.
+    // In-flight request coalescing, tracked SEPARATELY so eviction can
+    // never drop a pending marker; entries are deleted on completion.
+    property var durationPending: ({})  // url -> [callbacks]
     readonly property int durationCacheLimit: 128
 
     function getDuration(url, callback) {
         if (!url || url.length === 0) { callback(0); return }
-        if (knownDurations[url] !== undefined && knownDurations[url] !== "pending") {
+        if (knownDurations[url] !== undefined) {
             callback(knownDurations[url])
             return
         }
-        if (durationCbs[url] === undefined) durationCbs[url] = []
-        durationCbs[url].push(callback)
-        if (knownDurations[url] === "pending") return
-        knownDurations[url] = "pending"
+        const pending = durationPending[url]
+        if (pending !== undefined) {
+            pending.push(callback)   // coalesce with the in-flight request
+            return
+        }
+        durationPending[url] = [callback]
 
         const xhr = new XMLHttpRequest()
         xhr.open("GET", localApiBase + "/api/duration?url=" + encodeURIComponent(url))
@@ -356,18 +361,24 @@ QtObject {
         xhr.send()
     }
 
-    // Resolve the pending callbacks for a url and retain the result,
-    // evicting the oldest entries past the cache limit (JS objects keep
-    // insertion order). Safe to call twice (timeout + late response):
-    // the second resolve finds no callbacks left.
+    // Complete a lookup: remove the pending entry entirely (no
+    // empty-callback residue), resolve its callbacks, cache the
+    // result, and evict only as many COMPLETED entries as needed to
+    // return to the limit. Idempotent — a late duplicate resolve finds
+    // no pending entry and exits without touching anything.
     function resolveDuration(url, dur) {
+        const cbs = durationPending[url]
+        if (cbs === undefined) return
+        delete durationPending[url]
         knownDurations[url] = dur
         const keys = Object.keys(knownDurations)
-        for (let i = 0; keys.length > durationCacheLimit && i < keys.length; i++) {
-            if (keys[i] !== url) delete knownDurations[keys[i]]
+        let excess = keys.length - durationCacheLimit
+        for (let i = 0; excess > 0 && i < keys.length; i++) {
+            if (keys[i] !== url) {
+                delete knownDurations[keys[i]]
+                excess--
+            }
         }
-        const cbs = durationCbs[url] || []
-        durationCbs[url] = []
         for (let i = 0; i < cbs.length; i++) cbs[i](dur)
     }
 
