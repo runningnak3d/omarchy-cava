@@ -170,11 +170,12 @@ QtObject {
         // Hop 0: local lyrigen daemon — word-level LRC baked on this machine
         fetchFromLocal(key, artist, title, album, function() {
             if (remote === false) {
-                // closed-panel prefetch: stop here — queue a pure-STT
-                // bake (localhost) so the word-level LRC still gets
-                // ready, but no track metadata goes to any remote host
+                // closed-panel prefetch: stop here — queue a bake
+                // (localhost) marked background so the daemon applies
+                // its remote-acquisition opt-in; no track metadata goes
+                // to any remote host
                 loading = false
-                queueLocalBake(key, "")
+                queueLocalBake(key, "", true)
                 return
             }
             // Local miss/pending: the LRCLIB chain as before
@@ -268,7 +269,9 @@ QtObject {
     // background so it exists next time this track plays. Keyed by the
     // RAW current metadata — the same key the daemon is looked up with,
     // NOT the cleaned LRCLIB-pass values (they'd orphan the bake).
-    function queueLocalBake(key, text) {
+    // background=true marks a CLOSED-PANEL queue (the prefetch); the
+    // daemon refuses those for remote media unless opted in.
+    function queueLocalBake(key, text, background) {
         if (!currentTrackUrl || currentTrackUrl.length === 0) return   // no audio source
         if (queuedKeys[key]) return
         queuedKeys[key] = true
@@ -278,11 +281,13 @@ QtObject {
             title: currentTitle,
             album: currentAlbum,
             fileUrl: currentTrackUrl,
-            transcriptText: text || ""
+            transcriptText: text || "",
+            background: background === true
         })
         const xhr = new XMLHttpRequest()
         xhr.open("POST", localApiBase + "/api/queue-lyrics")
         xhr.setRequestHeader("Content-Type", "application/json")
+        deadline(xhr, 5000)   // fire-and-forget, never hang forever
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             try {
