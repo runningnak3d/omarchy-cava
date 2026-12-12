@@ -323,6 +323,8 @@ QtObject {
     // coalesced while in flight.
     property var knownDurations: ({})   // url -> seconds (0 = failed)
     property var durationCbs: ({})      // url -> [callbacks]
+    // Bounded retained state: long listening sessions churn URLs.
+    readonly property int durationCacheLimit: 128
 
     function getDuration(url, callback) {
         if (!url || url.length === 0) { callback(0); return }
@@ -337,6 +339,9 @@ QtObject {
 
         const xhr = new XMLHttpRequest()
         xhr.open("GET", localApiBase + "/api/duration?url=" + encodeURIComponent(url))
+        // Deadline: a stalled request must not leave callbacks pending.
+        xhr.timeout = 5000
+        xhr.ontimeout = function() { resolveDuration(url, 0) }
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             let dur = 0
@@ -346,12 +351,24 @@ QtObject {
                     dur = data.duration || 0
                 }
             } catch (e) { /* daemon down or bad payload */ }
-            knownDurations[url] = dur
-            const cbs = durationCbs[url] || []
-            durationCbs[url] = []
-            for (let i = 0; i < cbs.length; i++) cbs[i](dur)
+            resolveDuration(url, dur)
         }
         xhr.send()
+    }
+
+    // Resolve the pending callbacks for a url and retain the result,
+    // evicting the oldest entries past the cache limit (JS objects keep
+    // insertion order). Safe to call twice (timeout + late response):
+    // the second resolve finds no callbacks left.
+    function resolveDuration(url, dur) {
+        knownDurations[url] = dur
+        const keys = Object.keys(knownDurations)
+        for (let i = 0; keys.length > durationCacheLimit && i < keys.length; i++) {
+            if (keys[i] !== url) delete knownDurations[keys[i]]
+        }
+        const cbs = durationCbs[url] || []
+        durationCbs[url] = []
+        for (let i = 0; i < cbs.length; i++) cbs[i](dur)
     }
 
     // Extract the media URL (xesam:url) from a Quickshell MPRIS player's
@@ -385,6 +402,30 @@ QtObject {
             fetchFailed(errorMessage)
         }
         xhr.onreadystatechange = function() {
+            // Enforce the response cap WHILE reading, not after: abort
+            // as soon as headers declare the size or partial body data
+            // exceeds it, so XMLHttpRequest never buffers an unbounded
+            // reply in the first place.
+            if (xhr.readyState === 2) {
+                const declared = parseInt(xhr.getResponseHeader("Content-Length") || "0", 10)
+                if (declared > 262144) {
+                    xhr.abort()
+                    loading = false
+                    notFound = true
+                    errorMessage = "oversized response"
+                    fetchFailed(errorMessage)
+                    return
+                }
+            } else if (xhr.readyState === 3) {
+                if (xhr.responseText && xhr.responseText.length > 262144) {
+                    xhr.abort()
+                    loading = false
+                    notFound = true
+                    errorMessage = "oversized response"
+                    fetchFailed(errorMessage)
+                    return
+                }
+            }
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             loading = false
             if (xhr.responseText && xhr.responseText.length > 262144) {
