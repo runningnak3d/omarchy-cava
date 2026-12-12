@@ -45,6 +45,42 @@ QtObject {
     property bool baking: false           // a word-level LRC is being generated
     property bool wordLevel: false        // current lyrics have real word timings
 
+    // Daemon version handshake: the background-bake opt-in only works
+    // against daemons that understand the `background` field — an older
+    // daemon would ignore it and fetch remote media anyway. Unknown
+    // version = incompatible (fail closed).
+    property string daemonVersion: ""
+    property bool daemonVersionChecked: false
+
+    function checkDaemonVersion() {
+        if (daemonVersionChecked) return
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", localApiBase + "/api/health")
+        deadline(xhr, 3000)
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            try {
+                if (xhr.status === 200) {
+                    const data = JSON.parse(xhr.responseText)
+                    daemonVersion = data.version || ""
+                }
+            } catch (e) { /* daemon down or pre-version health */ }
+            daemonVersionChecked = true
+        }
+        xhr.send()
+    }
+
+    function versionAtLeast(v) {
+        if (!daemonVersion) return false
+        const a = daemonVersion.split("."), b = v.split(".")
+        for (let i = 0; i < Math.max(a.length, b.length); i++) {
+            const x = parseInt(a[i] || "0", 10)
+            const y = parseInt(b[i] || "0", 10)
+            if (x !== y) return x > y
+        }
+        return true
+    }
+
     signal lyricsReady()
     signal fetchFailed(string reason)
 
@@ -144,6 +180,7 @@ QtObject {
         currentArtist = artist || ""
         currentTitle = title || ""
         currentAlbum = album || ""
+        checkDaemonVersion()   // warm the version handshake early
 
         // Cache hit?
         if (cache[key] !== undefined) {
@@ -274,6 +311,18 @@ QtObject {
     function queueLocalBake(key, text, background) {
         if (!currentTrackUrl || currentTrackUrl.length === 0) return   // no audio source
         if (queuedKeys[key]) return
+        // Background + remote media: the opt-in only holds if the daemon
+        // understands the `background` field. An older daemon ignores it
+        // and would fetch anyway — fail closed instead.
+        if (background === true && currentTrackUrl.indexOf("file://") !== 0) {
+            checkDaemonVersion()
+            if (!versionAtLeast("0.2.0")) {
+                console.log("LYRICS local: daemon pre-0.2.0 (or unknown) — " +
+                            "skipping background bake for remote media")
+                queuedKeys[key] = true   // don't retry every track change
+                return
+            }
+        }
         queuedKeys[key] = true
 
         const body = JSON.stringify({
