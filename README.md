@@ -48,8 +48,8 @@ Word-level karaoke timing, the search box, and the player window are
 powered by **lyrigen**, a local daemon that transcribes and aligns lyrics
 (faster-whisper + wav2vec2), queues background bakes, harvests YouTube
 Music's curated station catalog, and runs an mpv-based player — all
-account-free, all on localhost. It is: [omacom/../runningnak3d/omarchy-lyrigen](https://github.com/runningnak3d/omarchy-lyrigen).
-collaboration; public release pending.
+account-free, all on localhost:
+[runningnak3d/omarchy-lyrigen](https://github.com/runningnak3d/omarchy-lyrigen).
 
 Without it, the plugin degrades gracefully: the meter, now-playing
 panel, and line-level LRCLIB lyrics all work standalone.
