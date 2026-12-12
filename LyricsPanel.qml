@@ -684,6 +684,9 @@ PopupWindow {
                             id: lyricText
                             visible: modelData.text.trim().length > 0
                             text: modelData.text
+                            // lyric content is remote-derived — never let
+                            // AutoText interpret it as rich text
+                            textFormat: Text.PlainText
                             color: index === panel.activeLine
                                 ? Commons.Color.accent
                                 : (index < panel.activeLine

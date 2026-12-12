@@ -342,6 +342,7 @@ FloatingWindow {
                                 : "transparent"
 
                             Text {
+                                textFormat: Text.PlainText
                                 anchors.left: parent.left
                                 anchors.leftMargin: Commons.Style.space(8)
                                 anchors.verticalCenter: parent.verticalCenter
@@ -487,6 +488,7 @@ FloatingWindow {
                                         ? Commons.Color.accent
                                         : Qt.darker(Commons.Color.muted, 1.2)
                                     Text {
+                                        textFormat: Text.PlainText
                                         id: chipText
                                         anchors.centerIn: parent
                                         text: modelData.category + " " + modelData.count
@@ -560,16 +562,17 @@ FloatingWindow {
                                     anchors.margins: Commons.Style.space(4)
                                     spacing: Commons.Style.space(2)
 
-                                    Image {
+                                    BoundedImage {
                                         width: Commons.Style.space(112)
                                         height: Commons.Style.space(112)
-                                        source: modelData.thumbnail || ""
-                                        visible: modelData.thumbnail
+                                                                                source: modelData.thumbnail || ""
                                         fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
                                         sourceSize.width: 224
-                                    }
+                                        sourceSize.height: 224
+                                        active: window.visible
+                                        }
                                     Text {
+                                        textFormat: Text.PlainText
                                         width: parent.width
                                         text: modelData.title
                                         color: Commons.Color.popups.text
@@ -578,6 +581,7 @@ FloatingWindow {
                                         elide: Text.ElideRight
                                     }
                                     Text {
+                                        textFormat: Text.PlainText
                                         width: parent.width
                                         text: (modelData.track_count || "?") + " songs · " + modelData.category
                                         color: Qt.darker(Commons.Color.popups.text, 1.6)
@@ -652,20 +656,21 @@ FloatingWindow {
                                     anchors.leftMargin: Commons.Style.space(4)
                                     spacing: Commons.Style.space(8)
 
-                                    Image {
+                                    BoundedImage {
                                         width: Commons.Style.space(44)
                                         height: Commons.Style.space(44)
                                         anchors.verticalCenter: parent.verticalCenter
-                                        source: modelData.thumbnail || ""
-                                        visible: modelData.thumbnail
+                                                                                source: modelData.thumbnail || ""
                                         fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
                                         sourceSize.width: 88
-                                    }
+                                        sourceSize.height: 88
+                                        active: window.visible
+                                        }
                                     Column {
                                         width: parent.width - Commons.Style.space(230)
                                         anchors.verticalCenter: parent.verticalCenter
                                         Text {
+                                            textFormat: Text.PlainText
                                             width: parent.width
                                             text: modelData.title || modelData.id
                                             color: window.currentTrack && modelData.id === window.currentTrack.id
@@ -676,6 +681,7 @@ FloatingWindow {
                                             font.bold: window.currentTrack && modelData.id === window.currentTrack.id
                                         }
                                         Text {
+                                            textFormat: Text.PlainText
                                             width: parent.width
                                             text: modelData.artist || ""
                                             color: Qt.darker(Commons.Color.popups.text, 1.5)
@@ -685,6 +691,7 @@ FloatingWindow {
                                         }
                                     }
                                     Text {
+                                        textFormat: Text.PlainText
                                         width: Commons.Style.space(36)
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: Math.floor((modelData.duration_s || 0) / 60) + ":"
@@ -766,6 +773,7 @@ FloatingWindow {
                                         : "transparent"
 
                                     Text {
+                                        textFormat: Text.PlainText
                                         anchors.left: parent.left
                                         anchors.leftMargin: Commons.Style.space(8)
                                         anchors.verticalCenter: parent.verticalCenter
@@ -902,20 +910,21 @@ FloatingWindow {
                                         anchors.fill: parent
                                         anchors.leftMargin: Commons.Style.space(4)
                                         spacing: Commons.Style.space(8)
-                                        Image {
+                                        BoundedImage {
                                             width: Commons.Style.space(40)
                                             height: Commons.Style.space(40)
                                             anchors.verticalCenter: parent.verticalCenter
-                                            source: modelData.thumbnail || ""
-                                            visible: modelData.thumbnail
+                                                                                        source: modelData.thumbnail || ""
                                             fillMode: Image.PreserveAspectCrop
-                                            asynchronous: true
                                             sourceSize.width: 80
-                                        }
+                                            sourceSize.height: 80
+                                            active: window.visible
+                                            }
                                         Column {
                                             width: parent.width - Commons.Style.space(130)
                                             anchors.verticalCenter: parent.verticalCenter
                                             Text {
+                                                textFormat: Text.PlainText
                                                 width: parent.width
                                                 text: modelData.title || modelData.id
                                                 color: Commons.Color.popups.text
@@ -924,6 +933,7 @@ FloatingWindow {
                                                 elide: Text.ElideRight
                                             }
                                             Text {
+                                                textFormat: Text.PlainText
                                                 width: parent.width
                                                 text: modelData.artist || ""
                                                 color: Qt.darker(Commons.Color.popups.text, 1.5)
@@ -1049,20 +1059,21 @@ FloatingWindow {
                                     anchors.fill: parent
                                     anchors.leftMargin: Commons.Style.space(4)
                                     spacing: Commons.Style.space(8)
-                                    Image {
+                                    BoundedImage {
                                         width: Commons.Style.space(40)
                                         height: Commons.Style.space(40)
                                         anchors.verticalCenter: parent.verticalCenter
-                                        source: modelData.thumbnail || ""
-                                        visible: modelData.thumbnail
+                                                                                source: modelData.thumbnail || ""
                                         fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
                                         sourceSize.width: 80
-                                    }
+                                        sourceSize.height: 80
+                                        active: window.visible
+                                        }
                                     Column {
                                         width: parent.width - Commons.Style.space(190)
                                         anchors.verticalCenter: parent.verticalCenter
                                         Text {
+                                            textFormat: Text.PlainText
                                             width: parent.width
                                             text: modelData.title || modelData.id
                                             color: Commons.Color.popups.text
@@ -1071,6 +1082,7 @@ FloatingWindow {
                                             elide: Text.ElideRight
                                         }
                                         Text {
+                                            textFormat: Text.PlainText
                                             width: parent.width
                                             text: modelData.artist || ""
                                             color: Qt.darker(Commons.Color.popups.text, 1.5)
@@ -1080,6 +1092,7 @@ FloatingWindow {
                                         }
                                     }
                                     Text {
+                                        textFormat: Text.PlainText
                                         width: Commons.Style.space(60)
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "×" + modelData.play_count
@@ -1088,6 +1101,7 @@ FloatingWindow {
                                         font.pixelSize: Commons.Style.font.caption
                                     }
                                     Text {
+                                        textFormat: Text.PlainText
                                         text: modelData.favorite ? "♥" : "♡"
                                         color: modelData.favorite ? Commons.Color.accent
                                             : Qt.darker(Commons.Color.popups.text, 1.5)
@@ -1157,20 +1171,21 @@ FloatingWindow {
                     anchors.rightMargin: Commons.Style.space(8)
                     spacing: Commons.Style.space(10)
 
-                    Image {
+                    BoundedImage {
                         width: Commons.Style.space(44)
                         height: Commons.Style.space(44)
                         anchors.verticalCenter: parent.verticalCenter
                         source: window.currentTrack ? (window.currentTrack.thumbnail || "") : ""
-                        visible: window.currentTrack && window.currentTrack.thumbnail
                         fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
                         sourceSize.width: 88
+                        sourceSize.height: 88
+                        active: window.visible
                     }
                     Column {
                         width: parent.width - Commons.Style.space(200)
                         anchors.verticalCenter: parent.verticalCenter
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: window.currentTrack ? (window.currentTrack.title || "") : "nothing playing"
                             color: Commons.Color.popups.text
@@ -1180,6 +1195,7 @@ FloatingWindow {
                             elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: window.currentTrack ? (window.currentTrack.artist || "") : ""
                             color: Qt.darker(Commons.Color.popups.text, 1.5)
@@ -1270,20 +1286,21 @@ FloatingWindow {
                 anchors.leftMargin: Commons.Style.space(4)
                 spacing: Commons.Style.space(8)
 
-                Image {
+                BoundedImage {
                     width: Commons.Style.space(44)
                     height: Commons.Style.space(44)
                     anchors.verticalCenter: parent.verticalCenter
-                    source: modelData.thumbnail || ""
-                    visible: modelData.thumbnail
+                                        source: modelData.thumbnail || ""
                     fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
                     sourceSize.width: 88
-                }
+                    sourceSize.height: 88
+                    active: window.visible
+                    }
                 Column {
                     width: parent.width - Commons.Style.space(200)
                     anchors.verticalCenter: parent.verticalCenter
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: modelData.title || modelData.id
                         color: Commons.Color.popups.text
@@ -1292,6 +1309,7 @@ FloatingWindow {
                         elide: Text.ElideRight
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         text: modelData.artist || ""
                         color: Qt.darker(Commons.Color.popups.text, 1.5)
@@ -1301,6 +1319,7 @@ FloatingWindow {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: modelData.favorite ? "♥" : "♡"
                     color: modelData.favorite ? Commons.Color.accent
                         : Qt.darker(Commons.Color.popups.text, 1.5)
@@ -1443,6 +1462,7 @@ FloatingWindow {
                             : "transparent"
 
                         Text {
+                            textFormat: Text.PlainText
                             id: pickerList
                             anchors.left: parent.left
                             anchors.leftMargin: Commons.Style.space(8)

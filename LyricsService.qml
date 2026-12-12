@@ -52,6 +52,24 @@ QtObject {
         return (artist || "") + "|" + (title || "") + "|" + (album || "")
     }
 
+    // REAL deadline: QML's XMLHttpRequest does not implement the
+    // timeout property, so a Timer-driven abort is the only effective
+    // deadline (a stalled request previously left the panel "loading"
+    // forever while LOOKING covered). The timer destroys itself when it
+    // fires and is a no-op if the request already completed.
+    function deadline(xhr, ms, onAbort) {
+        const t = Qt.createQmlObject(
+            "import QtQuick; Timer { interval: " + ms + " }", this)
+        t.triggered.connect(function() {
+            if (xhr.readyState !== 0 && xhr.readyState !== 4) {
+                try { xhr.abort() } catch (e) {}
+                if (onAbort) onAbort()
+            }
+            t.destroy()
+        })
+        t.start()
+    }
+
     function getSyncOffset(key) {
         return offsetCache[key] !== undefined ? offsetCache[key] : 0
     }
@@ -114,7 +132,11 @@ QtObject {
         return t
     }
 
-    function fetch(artist, title, album, trackUrl) {
+    // remote=false is LOCAL-ONLY mode (the closed-panel prefetch):
+    // nothing leaves the machine — no LRCLIB lookup, only the localhost
+    // daemon check and a background bake queue. The full remote chain
+    // runs when a panel is open and someone is looking.
+    function fetch(artist, title, album, trackUrl, remote) {
         const key = trackKey(artist, title, album)
         if (key === currentKey) return
 
@@ -147,6 +169,14 @@ QtObject {
 
         // Hop 0: local lyrigen daemon — word-level LRC baked on this machine
         fetchFromLocal(key, artist, title, album, function() {
+            if (remote === false) {
+                // closed-panel prefetch: stop here — queue a pure-STT
+                // bake (localhost) so the word-level LRC still gets
+                // ready, but no track metadata goes to any remote host
+                loading = false
+                queueLocalBake(key, "")
+                return
+            }
             // Local miss/pending: the LRCLIB chain as before
             const cleanT = cleanTitle(artist, title)
             const pass1Title = stripYouTubeSuffixes(stripFeat(cleanT))
@@ -197,7 +227,7 @@ QtObject {
 
         const xhr = new XMLHttpRequest()
         xhr.open("GET", url)
-        xhr.timeout = 5000   // a hung daemon must not stall the fetch chain
+        deadline(xhr, 5000, onMiss)   // a hung daemon must not stall the chain
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             if (xhr.status === 200) {
@@ -281,6 +311,7 @@ QtObject {
     function searchYouTube(query, callback) {
         const xhr = new XMLHttpRequest()
         xhr.open("GET", localApiBase + "/api/search?q=" + encodeURIComponent(query))
+        deadline(xhr, 8000, function() { callback(null) })
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             let results = null
@@ -303,6 +334,7 @@ QtObject {
         const xhr = new XMLHttpRequest()
         xhr.open("POST", localApiBase + "/api/play")
         xhr.setRequestHeader("Content-Type", "application/json")
+        deadline(xhr, 8000, function() { if (callback) callback("new-tab") })
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             let method = "new-tab"
@@ -344,9 +376,9 @@ QtObject {
 
         const xhr = new XMLHttpRequest()
         xhr.open("GET", localApiBase + "/api/duration?url=" + encodeURIComponent(url))
-        // Deadline: a stalled request must not leave callbacks pending.
-        xhr.timeout = 5000
-        xhr.ontimeout = function() { resolveDuration(url, 0) }
+        // Deadline (Timer-driven): a stalled request must not leave
+        // callbacks pending.
+        deadline(xhr, 5000, function() { resolveDuration(url, 0) })
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             let dur = 0
@@ -403,15 +435,15 @@ QtObject {
 
         const xhr = new XMLHttpRequest()
         xhr.open("GET", url)
-        // Deadline + response cap: a stalled request must not leave the
-        // panel in "loading" forever, and a huge reply is not lyrics.
-        xhr.timeout = 15000
-        xhr.ontimeout = function() {
+        // Deadline (real, Timer-driven — QML XHR has no timeout support)
+        // + response cap: a stalled request must not leave the panel in
+        // "loading" forever, and a huge reply is not lyrics.
+        deadline(xhr, 15000, function() {
             loading = false
             notFound = true
             errorMessage = "LRCLIB timeout"
             fetchFailed(errorMessage)
-        }
+        })
         xhr.onreadystatechange = function() {
             // Enforce the response cap WHILE reading, not after: abort
             // as soon as headers declare the size or partial body data

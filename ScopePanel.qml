@@ -67,6 +67,7 @@ PopupWindow {
         if (reason) console.log("SCOPE close:", reason)
         visible = false
         scopeProc.running = false
+        scopeRespawn.stop()   // no restart after the panel is gone
     }
 
     function restartScope() {

@@ -134,10 +134,11 @@ PopupWindow {
                 panel.lastPositionTime = Date.now()
             }
         }
-        // Prefetch: run the lyrics chain the moment a track changes, even
-        // with all panels closed — the background bake starts while the
-        // song streams, so opening the lyrics panel mid-song usually finds
-        // the word-level LRC already done.
+        // Prefetch: the moment a track changes — LOCAL-ONLY (remote=false):
+        // no artist/title/album leaves the machine while every panel is
+        // closed. The localhost daemon serves a baked word-level LRC if
+        // one exists and queues a pure-STT bake if not; the full remote
+        // chain (LRCLIB) runs only when a panel is open.
         function onTrackTitleChanged() {
             panel.trackLength = 0   // new track — revalidate its length
             if (panel.lyricsService && panel.activePlayer) {
@@ -145,7 +146,8 @@ PopupWindow {
                     panel.activePlayer.trackArtist || "",
                     panel.activePlayer.trackTitle || "",
                     panel.activePlayer.trackAlbum || "",
-                    panel.lyricsService.trackUrlOf(panel.activePlayer))
+                    panel.lyricsService.trackUrlOf(panel.activePlayer),
+                    false)
             }
         }
     }
@@ -372,13 +374,14 @@ PopupWindow {
                         }
                     }
 
-                    Image {
+                    BoundedImage {
                         anchors.fill: parent
                         anchors.margins: Commons.Style.space(2)
                         fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
+                        sourceSize.width: 128
+                        sourceSize.height: 128
                         source: panel.artUrl
-                        visible: panel.artUrl !== ""
+                        active: panel.visible
                     }
 
                     // Music note placeholder (matching the shell's 󰝚)
@@ -417,12 +420,12 @@ PopupWindow {
 
                         Text {
                             id: titleText
+                            textFormat: Text.PlainText
                             text: titleMetrics.text + (needsScroll ? "    " : "")
                             color: Commons.Color.popups.text
                             font.family: Commons.Style.font.family
                             font.pixelSize: Commons.Style.font.subtitle
                             font.bold: true
-                            textFormat: Text.PlainText
                             x: 0
 
                             readonly property bool needsScroll: titleMetrics.width > parent.width
@@ -459,24 +462,24 @@ PopupWindow {
                     }
 
                     Text {
+                        textFormat: Text.PlainText
                         text: panel.artist
                         color: Qt.darker(Commons.Color.popups.text, 1.4)
                         font.family: Commons.Style.font.family
                         font.pixelSize: Commons.Style.font.body
                         elide: Text.ElideRight
                         width: parent.width
-                        textFormat: Text.PlainText
                         visible: panel.artist !== ""
                     }
 
                     Text {
+                        textFormat: Text.PlainText
                         text: panel.album
                         color: Qt.darker(Commons.Color.popups.text, 1.6)
                         font.family: Commons.Style.font.family
                         font.pixelSize: Commons.Style.font.caption
                         elide: Text.ElideRight
                         width: parent.width
-                        textFormat: Text.PlainText
                         visible: panel.album !== ""
                     }
                 }
