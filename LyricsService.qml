@@ -9,8 +9,18 @@ import QtQuick
 QtObject {
     id: root
 
-    // Cache: key "artist|title|album" -> parsed result
+    // Cache: key "artist|title|album" -> parsed result. Bounded: long
+    // listening sessions churn tracks, an unbounded map grows forever.
     property var cache: ({})
+    readonly property int cacheLimit: 40
+
+    // Insert with FIFO eviction (JS objects keep insertion order).
+    function cacheEvictInsert(key, result) {
+        cache[key] = result
+        const keys = Object.keys(cache)
+        if (keys.length > cacheLimit)
+            delete cache[keys[0]]
+    }
     
     // Per-track sync offsets (seconds), keyed the same as the lyrics cache
     property var offsetCache: ({})
@@ -187,6 +197,7 @@ QtObject {
 
         const xhr = new XMLHttpRequest()
         xhr.open("GET", url)
+        xhr.timeout = 5000   // a hung daemon must not stall the fetch chain
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             if (xhr.status === 200) {
@@ -200,7 +211,7 @@ QtObject {
                             instrumental: false,
                             local: true
                         }
-                        cache[key] = result
+                        cacheEvictInsert(key, result)
                         applyResult(result)
                         loading = false
                         baking = false
@@ -364,9 +375,24 @@ QtObject {
 
         const xhr = new XMLHttpRequest()
         xhr.open("GET", url)
+        // Deadline + response cap: a stalled request must not leave the
+        // panel in "loading" forever, and a huge reply is not lyrics.
+        xhr.timeout = 15000
+        xhr.ontimeout = function() {
+            loading = false
+            notFound = true
+            errorMessage = "LRCLIB timeout"
+            fetchFailed(errorMessage)
+        }
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             loading = false
+            if (xhr.responseText && xhr.responseText.length > 262144) {
+                notFound = true
+                errorMessage = "oversized response"
+                fetchFailed(errorMessage)
+                return
+            }
 
             if (xhr.status === 200) {
                 try {
@@ -377,7 +403,7 @@ QtObject {
                         synced: !!(data.syncedLyrics && data.syncedLyrics.length > 0),
                         instrumental: !!data.instrumental
                     }
-                    cache[cacheKey] = result
+                    cacheEvictInsert(cacheKey, result)
                     applyResult(result)
                     lyricsReady()
                     // Queue a background word-level bake so next play is karaoke.

@@ -70,18 +70,24 @@ Item {
         } catch (e) {}
     }
 
+    // Settings writer: structured argv, no shell. JSON-in-a-shell-string
+    // cannot quote safely for arbitrary values, so the updater script
+    // runs as `python3 -c <script> <path> <instance> <key> <json>` —
+    // each argument passed verbatim by exec, never parsed by a shell.
+    readonly property string settingsScript:
+        "import json, sys, os\n" +
+        "path, iid, key, raw = sys.argv[1:5]\n" +
+        "try: db = json.load(open(path))\n" +
+        "except Exception: db = {}\n" +
+        "db.setdefault(iid, {})[key] = json.loads(raw)\n" +
+        "os.makedirs(os.path.dirname(path), exist_ok=True)\n" +
+        "json.dump(db, open(path, 'w'))\n"
+
     function saveSetting(key, value) {
-        const task = "python3 - \"$f\" '" + instanceId + "' '" + key + "' '" + JSON.stringify(value) + "' <<'PYEOF'\n" +
-            "import json, sys\n" +
-            "path, iid, key, raw = sys.argv[1:5]\n" +
-            "try: db = json.load(open(path))\n" +
-            "except Exception: db = {}\n" +
-            "db.setdefault(iid, {})[key] = json.loads(raw)\n" +
-            "import os; os.makedirs(os.path.dirname(path), exist_ok=True)\n" +
-            "json.dump(db, open(path, 'w'))\n" +
-            "PYEOF";
-        settingsWriter.command = ["bash", "-c", "f=" + JSON.stringify(settingsPath) + "; " + task];
-        settingsWriter.running = true;
+        settingsWriter.command = ["python3", "-c", settingsScript,
+                                  settingsPath, instanceId, key,
+                                  JSON.stringify(value)]
+        settingsWriter.running = true
     }
 
     // ---- gradient (8 steps: green -> yellow -> orange -> red; themeMode: accent) ----

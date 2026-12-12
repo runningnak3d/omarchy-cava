@@ -171,26 +171,31 @@ PopupWindow {
         }
     }
 
-    // Scope data process
+    // Scope data process — structured argv (no shell string), so the
+    // resolved helper path and every parameter reach exec verbatim.
+    function scopeArgs() {
+        const args = ["python3", scopeHelperPath(),
+                      "--width", String(panel.samples),
+                      "--gain", String(panel.gain),
+                      "--trigger-channel", String(panel.trigChan)]
+        args.push(panel.trigEnabled ? "--trigger" : "--no-trigger")
+        args.push("--trigger-level", panel.trigLevel.toFixed(3))
+        args.push("--trigger-hyst", panel.trigHyst.toFixed(3))
+        args.push("--cycles", String(panel.cycles))
+        args.push("--window", String(panel.windowSec))
+        args.push(panel.lockMode ? "--lock" : "--no-lock")
+        if (panel.invert) args.push("--invert")
+        args.push("--display", panel.displayMode)
+        if (panel.xtalkEnabled) args.push("--crosstalk", "0.06")
+        if (panel.smoothEnabled) args.push("--ema", "0.35")
+        if (panel.agcEnabled) args.push("--agc")
+        args.push("--fps", "60")
+        return args
+    }
     Process {
         id: scopeProc
         running: false
-        command: ["bash", "-c",
-            "exec python3 '" + scopeHelperPath() + "' --width " + panel.samples +
-            " --gain " + panel.gain +
-            " --trigger-channel " + panel.trigChan +
-            (panel.trigEnabled ? " --trigger" : " --no-trigger") +
-            " --trigger-level " + panel.trigLevel.toFixed(3) +
-            " --trigger-hyst " + panel.trigHyst.toFixed(3) +
-            " --cycles " + panel.cycles +
-            " --window " + panel.windowSec +
-            (panel.lockMode ? " --lock" : " --no-lock") +
-            (panel.invert ? " --invert" : "") +
-            " --display " + panel.displayMode +
-            (panel.xtalkEnabled ? " --crosstalk 0.06" : "") +
-            (panel.smoothEnabled ? " --ema 0.35" : "") +
-            (panel.agcEnabled ? " --agc" : "") +
-            " --fps 60"]
+        command: scopeArgs()
         stdout: SplitParser {
             onRead: function(data) {
                 try {
