@@ -4,7 +4,7 @@
   "name": "Cava Meter",
   "version": "1.1.0",
   "author": "Brian",
-  "description": "Braille cava spectrum meter with now-playing, lyrics and scope panels",
+  "description": "Braille cava spectrum meter with now-playing, karaoke lyrics, scope, and a full music player",
   "kinds": [
     "bar-widget"
   ],
